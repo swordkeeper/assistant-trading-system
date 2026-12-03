@@ -299,16 +299,17 @@
       <svg id="svg" viewBox="0 0 1180 820" preserveAspectRatio="xMidYMid meet">
         <defs>
           <!-- 0 轴上下分区背景渐变：gUp 铺满 0 轴以上（一直到顶部/最高点），gDown 铺满 0 轴以下。
-               靠 0 轴淡、离 0 轴越远越浓，呈雾状浅红 / 浅绿；主股票价格线恒为白色，
-               水上水下只靠这两片背景区分。gradientUnits=userSpaceOnUse：浓度只跟价格位置相关，
-               不会被各自拉伸导致深浅不一。y1/y2 在 render() 里按 yPre/MT/MB 重设。 -->
+               **0 轴附近对比度最高（最浓），向上下两侧越来越浅**，呈雾状浅红 / 浅绿；
+               主股票价格线恒为白色，水上水下只靠这两片背景区分。
+               gradientUnits=userSpaceOnUse：浓度只跟价格位置相关，不会被各自拉伸导致深浅不一。
+               y1/y2 在 render() 里按 yPre/MT/MB 重设，offset 0% 永远落在 0 轴。 -->
           <linearGradient id="gUp" x1="0" y1="0" x2="0" y2="1" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#ff4d4f" stop-opacity=".035"/>
-            <stop offset="100%" stop-color="#ff4d4f" stop-opacity=".155"/>
+            <stop offset="0%" stop-color="#ff4d4f" stop-opacity=".155"/>
+            <stop offset="100%" stop-color="#ff4d4f" stop-opacity=".035"/>
           </linearGradient>
           <linearGradient id="gDown" x1="0" y1="0" x2="0" y2="1" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#23c26e" stop-opacity=".035"/>
-            <stop offset="100%" stop-color="#23c26e" stop-opacity=".155"/>
+            <stop offset="0%" stop-color="#23c26e" stop-opacity=".155"/>
+            <stop offset="100%" stop-color="#23c26e" stop-opacity=".035"/>
           </linearGradient>
           <pattern id="hatchGap" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
             <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(255,255,255,.055)" stroke-width="1.4"/>
@@ -343,7 +344,7 @@
 
 <script>
 const EMBED = /*__DATA__*/ null;
-const VER = "v2.1.5";   // 版本号，页脚展示；项目级版本见根目录 VERSION / CHANGELOG.md
+const VER = "v2.1.6";   // 版本号，页脚展示；项目级版本见根目录 VERSION / CHANGELOG.md
 
 /* 版式尺寸：全部是"设计稿单位"，fitWidth() 会按窗口实际像素等比换算成 1:1 布局，
    这样字不会因为拉伸而变小、图也不会溢出屏幕。 */
@@ -647,7 +648,7 @@ function render(D) {
   /* ---- grid ---- */
   const g = $("layerGrid"); g.innerHTML = "";
   const yPre = yOf(s.pre, s);           // 昨收线 = 0 轴，也是上下分区背景的分界
-  // 渐变以 0 轴为基准：0 轴处最淡，向顶部 / 底部渐浓
+  // 渐变以 0 轴为基准：0 轴附近最浓，向顶部 / 底部（上下两侧）渐淡
   const gu = $("gUp"), gd = $("gDown");
   if (gu) { gu.setAttribute("y1", yPre); gu.setAttribute("y2", MT); }
   if (gd) { gd.setAttribute("y1", yPre); gd.setAttribute("y2", MB); }
