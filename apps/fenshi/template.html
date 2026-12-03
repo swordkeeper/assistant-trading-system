@@ -342,7 +342,7 @@
 
 <script>
 const EMBED = /*__DATA__*/ null;
-const VER = "v2.1.1";   // 版本号，页脚展示；项目级版本见根目录 VERSION / CHANGELOG.md
+const VER = "v2.1.2";   // 版本号，页脚展示；项目级版本见根目录 VERSION / CHANGELOG.md
 
 /* 版式尺寸：全部是"设计稿单位"，fitWidth() 会按窗口实际像素等比换算成 1:1 布局，
    这样字不会因为拉伸而变小、图也不会溢出屏幕。 */
@@ -400,8 +400,8 @@ let DATA = null, S = null;
 
 /* ---------- 纵轴坐标模式 ----------
    fit ：按当日实际最高/最低铺满整屏（曲线最大、最细）
-   p10 ：以 ±10% 为上下边界（主板等 10cm 票）
-   p20 ：以 ±20% 为上下边界（创业板、科创板等 20cm 票）
+   p10 ：以昨收 ±10% 计算并四舍五入到分的真实涨跌停价为边界
+   p20 ：以昨收 ±20% 计算并四舍五入到分的真实涨跌停价为边界
    按 `;` 循环切换（焦点在图区时），也可点页头的「坐标」按钮。 */
 const SCALE_MODES = [
   { id: "fit", name: "自适应铺满", lp: 0 },
@@ -431,6 +431,21 @@ function limitPctOf(D) {
   return 10;
 }
 
+/* 交易所涨跌停价：昨收 × (1 ± 涨幅限制)，四舍五入到分。
+   这里先转成“整数分”再算，避开 JS 浮点误差（例如 10.35 × 1.1）。 */
+function limitPrices(D, pct) {
+  const pre = D.pre_close || (D.points && D.points[0] && D.points[0].p) || 0;
+  const cents = Math.round((pre + Number.EPSILON) * 100);
+  const upCents = Math.floor((cents * (100 + pct) + 50) / 100);
+  const dnCents = Math.floor((cents * (100 - pct) + 50) / 100);
+  const up = upCents / 100, down = dnCents / 100;
+  return {
+    up, down,
+    upPct: pre ? (up / pre - 1) * 100 : 0,
+    downPct: pre ? (down / pre - 1) * 100 : 0,
+  };
+}
+
 function calcScale(D, mode) {
   const pre = D.pre_close || D.points[0].p;
   let hi = -Infinity, lo = Infinity;
@@ -443,14 +458,19 @@ function calcScale(D, mode) {
 
   const m = SCALE_MODES.find((x) => x.id === mode) || SCALE_MODES[0];
   if (m.lp > 0) {
-    // 涨停/跌停价按交易所四舍五入到分
-    const lp = m.lp / 100;
-    let yMax = Math.round(pre * (1 + lp) * 100) / 100;
-    let yMin = Math.round(pre * (1 - lp) * 100) / 100;
-    // 新股前 5 日、北交所 30cm 等会超出所选边界，按实际数据撑开，别把线画到框外
+    const lim = limitPrices(D, m.lp);
+    let yMax = lim.up;
+    let yMin = lim.down;
+    // 新股前 5 日、北交所 30cm 等会超出所选边界，按实际数据撑开，别把线画到框外。
+    // 但真实涨跌停价仍保留在 limitUp/limitDown，图中继续画线标注，不会“撑开后就找不到”。
     yMax = Math.max(yMax, hi);
     yMin = Math.min(yMin, lo);
-    return { pre, yMax, yMin, span: yMax - pre, mode: m.id, lp: m.lp };
+    return {
+      pre, yMax, yMin, span: yMax - pre, mode: m.id, lp: m.lp,
+      limitUp: lim.up, limitDown: lim.down,
+      upPct: lim.upPct, downPct: lim.downPct,
+      expanded: yMax > lim.up + 1e-9 || yMin < lim.down - 1e-9,
+    };
   }
 
   let up = hi - pre, dn = pre - lo;
@@ -475,8 +495,10 @@ function paintScaleBtn() {
   const m = scaleMode();
   b.innerHTML = '坐标 <b id="scaleName">' + m.name + "</b>"
     + '<span class="kbd">;</span>';
+  const lim = DATA && m.lp ? limitPrices(DATA, m.lp) : null;
   b.title = "切换纵轴坐标（快捷键 ;）：自适应铺满 → ±10% 为界 → ±20% 为界"
-    + (DATA && limitPctOf(DATA) ? "（本股实际涨跌幅限制 ±" + limitPctOf(DATA) + "%）" : "");
+    + (DATA && limitPctOf(DATA) ? "；本股实际涨跌幅限制 ±" + limitPctOf(DATA) + "%" : "")
+    + (lim ? "；涨停 " + lim.up.toFixed(2) + " / 跌停 " + lim.down.toFixed(2) : "");
   b.classList.toggle("alt", m.id !== "fit");
 }
 function cycleScale() {
@@ -486,10 +508,14 @@ function cycleScale() {
   paintScaleBtn();
   const m = scaleMode();
   const real = DATA ? limitPctOf(DATA) : 0;
-  // 手动选的边界和这只票的实际限制不一致时点明，别让人以为是画错了
+  const lim = DATA && m.lp ? limitPrices(DATA, m.lp) : null;
+  const detail = lim
+    ? "（涨停 " + lim.up.toFixed(2) + " / 跌停 " + lim.down.toFixed(2) + "）"
+    : "";
+  // 手动选的边界和这只票的实际限制不一致时点明；撑开后限价线仍会画在图中。
   const extra = (m.lp && real && real !== m.lp)
-    ? "（本股实际 ±" + real + "%，超出部分按实际撑开）" : "";
-  toast("纵轴：" + m.name + extra);
+    ? "；本股实际 ±" + real + "%，限价线仍按所选档位标出" : "";
+  toast("纵轴：" + m.name + detail + extra);
 }
 function bindScaleKey() {
   const box = $("box");
@@ -560,6 +586,12 @@ function render(D) {
   }
   // 昨收线
   g.appendChild(el("line", { x1: L, y1: yOf(s.pre, s), x2: L + PW, y2: yOf(s.pre, s), stroke: "rgba(255,255,255,.20)", "stroke-width": 1, "stroke-dasharray": "4 4" }));
+  // 真实涨跌停价：按交易所规则四舍五入到分后画线。即使实际高低点撑开坐标，这两条线也保留。
+  if (s.limitUp != null) {
+    const yu = yOf(s.limitUp, s), yd = yOf(s.limitDown, s);
+    g.appendChild(el("line", { x1: L, y1: yu, x2: L + PW, y2: yu, stroke: "rgba(255,77,79,.42)", "stroke-width": 1, "stroke-dasharray": "7 5" }));
+    g.appendChild(el("line", { x1: L, y1: yd, x2: L + PW, y2: yd, stroke: "rgba(35,194,110,.42)", "stroke-width": 1, "stroke-dasharray": "7 5" }));
+  }
   // 垂直网格：10:30 / 11:30(13:00) / 14:00
   for (const i of [60, 120, 180]) {
     g.appendChild(el("line", { x1: xOf(i), y1: MT, x2: xOf(i), y2: VB, stroke: "rgba(255,255,255,.045)", "stroke-width": 1 }));
@@ -717,6 +749,19 @@ function render(D) {
       x: L + PW + 8, y: y + 3.5, "text-anchor": "start", fill: "#5f6c7d",
       "font-size": 11.6, "font-variant-numeric": "tabular-nums"
     })).textContent = (pctv > 0 ? "+" : "") + pctv.toFixed(2) + "%";
+  }
+  // 涨跌停价标签：显示真实价格 + 四舍五入后的实际涨跌幅，避免“10cm 正好 10%”的误解。
+  if (s.limitUp != null) {
+    const putLimitLabel = (price, pct, y, color, word) => {
+      const yy = y < MT + 18 ? y + 15 : (y > MB - 8 ? y - 7 : y - 5);
+      ax.appendChild(el("text", {
+        x: L + PW - 7, y: yy, "text-anchor": "end",
+        fill: color, "font-size": 11.2, "font-variant-numeric": "tabular-nums",
+        stroke: "#0b0f14", "stroke-width": 3, "paint-order": "stroke", opacity: .92
+      })).textContent = word + " " + price.toFixed(2) + " (" + (pct > 0 ? "+" : "") + pct.toFixed(2) + "%)";
+    };
+    putLimitLabel(s.limitUp, s.upPct, yOf(s.limitUp, s), "#ff7a7c", "涨停");
+    putLimitLabel(s.limitDown, s.downPct, yOf(s.limitDown, s), "#3fd18a", "跌停");
   }
   // 时间轴
   const ticks = [[0, "09:30"], [60, "10:30"], [120, "11:30/13:00"], [180, "14:00"], [240, "15:00"]];
