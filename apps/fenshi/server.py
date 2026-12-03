@@ -125,6 +125,10 @@ def fs_get(code: str, day: str, pick: str):
             _FS[key] = ent
     if not ent:
         return None
+    # 历史交易日的数据不会变，任何时段都直接复用。
+    # （盘中 10 秒 TTL 只该约束「今天」，否则盘前回落取历史日会被误判为过期）
+    if key[1] != time.strftime("%Y%m%d"):
+        return ent
     ph = phase_of()
     if ph in ("am", "pm"):
         # 交易时段：只复用 10 秒内的，避免来回切看到旧价
@@ -195,12 +199,12 @@ def cached_days(code: str, pick: str = "auto") -> list[str]:
 
 
 def latest_cached(code: str, pick: str, before: str = "") -> str:
-    """最近一个有缓存的交易日（且不晚于 before）。"""
+    """最近一个有缓存的交易日（严格早于 before；before 传当日时不会返回当日）。"""
     for d in cached_days(code, pick):
-        if not before or d <= before:
+        if not before or d < before:
             return d
     for d in cached_days(code, "auto"):
-        if not before or d <= before:
+        if not before or d < before:
             return d
     return ""
 
@@ -263,18 +267,34 @@ def _fetch_fenshi(code: str, day: str, pick: str) -> dict:
     return data
 
 
+def _thin_pre_open(data: dict) -> bool:
+    """盘前数据源常只回「1 个竞价点」，画出来是一条点不是走势。
+
+    只有集合竞价（09:15–09:25）会这样；09:30 之后第一个点是真的开盘价，不能当空数据。
+    命中时按「当日无分时」处理，走回落最近交易日。
+    """
+    if data.get("date") != time.strftime("%Y%m%d"):
+        return False
+    if time.strftime("%H%M") >= "0930":
+        return False
+    return len(data.get("points") or []) <= 1
+
+
 def fetch_fenshi(code: str, day: str, pick: str, fresh: bool = False) -> dict:
     """带缓存的分时取数（fresh=True 时强制走网络，手点刷新用）。"""
     pick = pick if pick in ("auto", "em", "tdx") else "auto"
     if not fresh:
         hit = fs_get(code, day, pick)
-        if hit:
+        if hit and not _thin_pre_open(dict(hit["j"])):
             data = dict(hit["j"])
             data["days"] = days_of(data.get("code") or code) or data.get("days") or []
             data["cached"] = True
             return data
     try:
         data = _fetch_fenshi(code, day, pick)
+        if _thin_pre_open(data):
+            raise TdxError("盘前只有竞价点（%d 点），按无当日分时处理"
+                           % len(data.get("points") or []))
     except TdxError:
         # 当天还没开盘 / 数据源临时不可用：退到最近一个有缓存的交易日，
         # 总比甩一个报错给用户强。页面上会用 note 标明"看的是哪一天"。
