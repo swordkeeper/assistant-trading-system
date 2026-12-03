@@ -9,6 +9,7 @@ venv/
 apps/fenshi/cache/
 logs/*.log
 logs/*.txt
+logs/*.png
 *.log
 
 # ---- 调试截图 / 临时数据（历史上产生过很多，不再入库） ----

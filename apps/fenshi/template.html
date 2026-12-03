@@ -298,9 +298,10 @@
     <div class="chartbox" id="box">
       <svg id="svg" viewBox="0 0 1180 820" preserveAspectRatio="xMidYMid meet">
         <defs>
-          <!-- 面积渐变：以昨收线（0 轴）为基准，靠 0 轴淡、离 0 轴远更浓。
-               userSpaceOnUse：所有分段共用同一坐标系，色块浓度只跟价格位置相关，
-               不会被每个小 path 各自拉伸导致深浅不一。y1/y2 在 render() 里按 yPre/MT/MB 重设。 -->
+          <!-- 0 轴上下分区背景渐变：gUp 铺满 0 轴以上（一直到顶部/最高点），gDown 铺满 0 轴以下。
+               靠 0 轴淡、离 0 轴越远越浓，呈雾状浅红 / 浅绿；主股票价格线恒为白色，
+               水上水下只靠这两片背景区分。gradientUnits=userSpaceOnUse：浓度只跟价格位置相关，
+               不会被各自拉伸导致深浅不一。y1/y2 在 render() 里按 yPre/MT/MB 重设。 -->
           <linearGradient id="gUp" x1="0" y1="0" x2="0" y2="1" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stop-color="#ff4d4f" stop-opacity=".035"/>
             <stop offset="100%" stop-color="#ff4d4f" stop-opacity=".155"/>
@@ -342,7 +343,7 @@
 
 <script>
 const EMBED = /*__DATA__*/ null;
-const VER = "v2.1.4";   // 版本号，页脚展示；项目级版本见根目录 VERSION / CHANGELOG.md
+const VER = "v2.1.5";   // 版本号，页脚展示；项目级版本见根目录 VERSION / CHANGELOG.md
 
 /* 版式尺寸：全部是"设计稿单位"，fitWidth() 会按窗口实际像素等比换算成 1:1 布局，
    这样字不会因为拉伸而变小、图也不会溢出屏幕。 */
@@ -645,13 +646,23 @@ function render(D) {
 
   /* ---- grid ---- */
   const g = $("layerGrid"); g.innerHTML = "";
+  const yPre = yOf(s.pre, s);           // 昨收线 = 0 轴，也是上下分区背景的分界
+  // 渐变以 0 轴为基准：0 轴处最淡，向顶部 / 底部渐浓
+  const gu = $("gUp"), gd = $("gDown");
+  if (gu) { gu.setAttribute("y1", yPre); gu.setAttribute("y2", MT); }
+  if (gd) { gd.setAttribute("y1", yPre); gd.setAttribute("y2", MB); }
+  // 水上 / 水下整片背景：0 轴以上雾状浅红、以下雾状浅绿，恒定不变。
+  // 矩形画在层组最前面 → 在网格线、涨跌停线之下，不会糊掉线。
+  const upH = Math.max(0, yPre - MT), dnH = Math.max(0, MB - yPre);
+  if (upH > 0) g.appendChild(el("rect", { x: L, y: MT, width: PW, height: upH, fill: "url(#gUp)", stroke: "none" }));
+  if (dnH > 0) g.appendChild(el("rect", { x: L, y: yPre, width: PW, height: dnH, fill: "url(#gDown)", stroke: "none" }));
   // 水平网格 4 等分（含昨收中线）
   for (let i = 0; i <= 4; i++) {
     const y = MT + (MB - MT) * i / 4;
     g.appendChild(el("line", { x1: L, y1: y, x2: L + PW, y2: y, stroke: "rgba(255,255,255,.055)", "stroke-width": 1 }));
   }
   // 昨收线
-  g.appendChild(el("line", { x1: L, y1: yOf(s.pre, s), x2: L + PW, y2: yOf(s.pre, s), stroke: "rgba(255,255,255,.20)", "stroke-width": 1, "stroke-dasharray": "4 4" }));
+  g.appendChild(el("line", { x1: L, y1: yPre, x2: L + PW, y2: yPre, stroke: "rgba(255,255,255,.20)", "stroke-width": 1, "stroke-dasharray": "4 4" }));
   // 真实涨跌停价：按交易所规则四舍五入到分后画线。即使实际高低点撑开坐标，这两条线也保留。
   if (s.limitUp != null) {
     const yu = yOf(s.limitUp, s), yd = yOf(s.limitDown, s);
@@ -704,13 +715,8 @@ function render(D) {
   /* ---- main line ---- */
   const m = $("layerMain"); m.innerHTML = "";
   const pts = D.points;
-  const yPre = yOf(s.pre, s);           // 昨收线 = 0 轴
-  const C_UP = "#ff4d4f", C_DN = "#23c26e", C_FLAT = "#8a95a3";
-
-  // 渐变以昨收线为基准：0 轴淡 → 远端浓
-  const gu = $("gUp"), gd = $("gDown");
-  if (gu) { gu.setAttribute("y1", yPre); gu.setAttribute("y2", MT); }
-  if (gd) { gd.setAttribute("y1", yPre); gd.setAttribute("y2", MB); }
+  // 主股票价格线恒为白色：水上 / 水下不再靠线的红绿区分，改由 0 轴上下两片背景表达。
+  const C_MAIN = "#ffffff";
 
   // 数据缺口处断线（盘中分钟线未落盘时不能连成假直线）
   const segs = [];
@@ -720,37 +726,6 @@ function render(D) {
     cur.push(p);
   }
   if (cur.length) segs.push(cur);
-
-  /* 按 0 轴把一段折线切成红（在昨收上方）/ 绿（下方）若干块，
-     跨线处按比例插值出精确交点，保证换色点正好落在昨收线上。 */
-  const clsOf = (v, prevCls) => v > s.pre ? "up" : v < s.pre ? "down" : (prevCls || "flat");
-  function splitByZero(seg) {
-    const runs = [];
-    let run = null, prevCls = null, prev = null;
-    for (const p of seg) {
-      const c = clsOf(p.p, prevCls);
-      if (!run) { run = { cls: c, pts: [p] }; prevCls = c; prev = p; continue; }
-      if (c !== prevCls) {
-        const span = p.p - prev.p;
-        const t = span ? (s.pre - prev.p) / span : 0;   // 与昨收线的交点位置
-        const mid = {
-          i: prev.i + (p.i - prev.i) * t,
-          p: s.pre,
-          avg: prev.avg + (p.avg - prev.avg) * t,
-          v: 0, a: 0
-        };
-        run.pts.push(mid);
-        runs.push(run);
-        run = { cls: c, pts: [mid, p] };
-        prevCls = c;
-        prev = p;
-      } else {
-        run.pts.push(p); prev = p; prevCls = c;
-      }
-    }
-    if (run && run.pts.length) runs.push(run);
-    return runs;
-  }
 
   const dOf = (list, key) => {
     let d = "";
@@ -763,36 +738,17 @@ function render(D) {
   for (const seg of segs) {
     if (seg.length === 1) {
       const q = seg[0];
-      const c = q.p > s.pre ? C_UP : q.p < s.pre ? C_DN : C_FLAT;
-      m.appendChild(el("circle", { cx: xOf(q.i), cy: yOf(q.p, s), r: 2.2, fill: c }));
+      m.appendChild(el("circle", { cx: xOf(q.i), cy: yOf(q.p, s), r: 2.2, fill: C_MAIN }));
       continue;
     }
-    for (const run of splitByZero(seg)) {
-      const c = run.cls === "up" ? C_UP : run.cls === "down" ? C_DN : C_FLAT;
-      const dPath = dOf(run.pts, "p");
-
-      // 面积阴影：曲线 ↔ 昨收线之间。0 轴上方红、下方绿。
-      if (run.pts.length > 1) {
-        const x0 = xOf(run.pts[0].i), x1 = xOf(run.pts[run.pts.length - 1].i);
-        const areaD = dPath + `L ${x1.toFixed(2)} ${yPre.toFixed(2)} L ${x0.toFixed(2)} ${yPre.toFixed(2)} Z`;
-        const op = D.live ? ".72" : "1";
-        if (run.cls === "up" || run.cls === "down") {
-          m.appendChild(el("path", {
-            d: areaD, fill: run.cls === "up" ? "url(#gUp)" : "url(#gDown)",
-            stroke: "none", opacity: op
-          }));
-        }
-      }
-
-      m.appendChild(el("path", {
-        d: dPath, fill: "none", stroke: c, "stroke-width": 1.7,
-        "stroke-linejoin": "round", "stroke-linecap": "round"
-      }));
-      if (D.live) {
-        for (const p of run.pts) m.appendChild(el("circle", { cx: xOf(p.i), cy: yOf(p.p, s), r: 1.6, fill: c }));
-      }
+    m.appendChild(el("path", {
+      d: dOf(seg, "p"), fill: "none", stroke: C_MAIN, "stroke-width": 1.7,
+      "stroke-linejoin": "round", "stroke-linecap": "round"
+    }));
+    if (D.live) {
+      for (const p of seg) m.appendChild(el("circle", { cx: xOf(p.i), cy: yOf(p.p, s), r: 1.6, fill: C_MAIN }));
     }
-    // 均价线整段一条（不随 0 轴换色）
+    // 均价线整段一条（橙色，与主价格线区分）
     m.appendChild(el("path", {
       d: dOf(seg, "avg"), fill: "none", stroke: "#ffb454", "stroke-width": 1.2, opacity: .92
     }));
