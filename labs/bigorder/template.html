@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>大单标注 · 独立测试（暂不融合）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; background:#05070a; color:#e8edf3;
+         font-family:"Microsoft YaHei","PingFang SC",Consolas,monospace; }
+  .wrap { max-width:1240px; margin:0 auto; padding:18px 22px 40px; }
+  h1 { font-size:19px; font-weight:600; margin:0 0 4px; letter-spacing:.5px; }
+  .sub { color:#7d8896; font-size:12px; margin-bottom:16px; line-height:1.7; }
+  .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+  select, button { background:#141a22; color:#e8edf3; border:1px solid #2a3440;
+                   border-radius:6px; padding:7px 13px; font-size:13px; cursor:pointer;
+                   font-family:inherit; }
+  select:hover, button:hover { border-color:#4a5a6e; }
+  button.on  { background:#3a1418; border-color:#a03a40; color:#ff9a9d; }
+  button.off { background:#141a22; border-color:#2a3440; color:#8a95a3; }
+  .legend { display:flex; gap:16px; align-items:center; font-size:12px; color:#9aa5b2; }
+  .lg { display:inline-flex; align-items:center; gap:6px; }
+  .dot { width:11px; height:11px; border-radius:50%; display:inline-block; }
+  .stat { font-size:12px; color:#9aa5b2; margin-left:auto; }
+  .stat b { color:#e8edf3; font-weight:600; }
+  .card { background:#0a0e13; border:1px solid #1b232d; border-radius:8px; padding:8px; }
+  svg { display:block; width:100%; height:auto; }
+  .tip { position:fixed; pointer-events:none; z-index:9; display:none;
+         background:#10161e; border:1px solid #33404e; border-radius:6px;
+         padding:9px 11px; font-size:12px; line-height:1.65; color:#dfe6ee;
+         box-shadow:0 6px 22px rgba(0,0,0,.6); max-width:280px; }
+  .tip .t { color:#fff; font-weight:600; margin-bottom:3px; }
+  .tip .buy { color:#ff6b6e; } .tip .sell { color:#3fd383; }
+  .tip .row { color:#96a2b0; }
+  .foot { margin-top:14px; font-size:11px; color:#5f6a78; line-height:1.9; }
+  .badge { display:inline-block; background:#2a1c10; border:1px solid #6b4a1e; color:#e8b464;
+           padding:2px 8px; border-radius:4px; font-size:11px; margin-right:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>同花顺 Level2 大单 → 分时线标注 <span id="ver"></span></h1>
+  <div class="sub">
+    <span class="badge">独立测试页 · 暂不融合</span>
+    这是单独做的小测试，验证「把大单按时刻画到分时线上」，<b>没有改动</b>现有的个股分时工具。
+    以后融合时会在这张图上多一个开关：打开显示大单圈，关闭就和现在一样干净。
+  </div>
+
+  <div class="bar">
+    <select id="sel"></select>
+    <button id="tog" class="on">大单标注：开</button>
+    <div class="legend">
+      <span class="lg"><i class="dot" style="background:#ff4d4f"></i>主买 / 被买（红）</span>
+      <span class="lg"><i class="dot" style="background:#23c26e"></i>主卖 / 被卖（绿）</span>
+      <span class="lg">圈越大 = 金额越大</span>
+    </div>
+    <div class="stat" id="stat"></div>
+  </div>
+
+  <div class="card">
+    <svg id="chart" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+
+  <div class="foot" id="foot"></div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const DATA = /*__DATA__*/ null;
+</script>
+<script>
+(function () {
+  "use strict";
+  const BUNDLES = (typeof DATA !== "undefined") ? DATA : (window.__BUNDLES__ || []);
+  const $ = (id) => document.getElementById(id);
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs) {
+    const n = document.createElementNS(SVGNS, tag);
+    for (const k in (attrs || {})) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  const L = 76, R = 1128, T = 54, B = 452;      // 主图绘图区
+  const PW = R - L, PH = B - T;
+  const C_BUY = "#ff4d4f", C_SELL = "#23c26e", C_LINE = "#ffffff";
+  let cur = 0, show = true, S = null;
+
+  /* ---------- 数据 ---------- */
+  if (!BUNDLES.length) { $("foot").textContent = "没有数据，请先运行 make_test.py"; return; }
+  const sel = $("sel");
+  BUNDLES.forEach((b, i) => {
+    const o = document.createElement("option");
+    o.value = i; o.textContent = b.code + " " + b.name;
+    sel.appendChild(o);
+  });
+  sel.addEventListener("change", () => { cur = +sel.value; render(); });
+
+  $("tog").addEventListener("click", () => {
+    show = !show;
+    const b = $("tog");
+    b.textContent = "大单标注：" + (show ? "开" : "关");
+    b.className = show ? "on" : "off";
+    render();
+  });
+
+  /* ---------- 坐标 ---------- */
+  function scale(d) {
+    const vals = d.series.map(s => s.p);
+    let mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    const zero = d.axis === "pct" ? 0 : d.pre_close;
+    mn = Math.min(mn, zero); mx = Math.max(mx, zero);
+    const pad = (mx - mn) * 0.10 || (d.axis === "pct" ? 0.3 : 0.02);
+    mn -= pad; mx += pad;
+    const imax = d.series.length ? d.series[d.series.length - 1].i : 240;
+    return {
+      mn, mx, zero, imax,
+      xOf: (i) => L + (PW * i / (imax || 240)),
+      yOf: (p) => B - (PH * (p - mn) / (mx - mn)),
+      pctOf: (p) => d.axis === "pct" ? p : (zero ? (p / zero - 1) * 100 : 0),
+      priceLabel: (p) => d.axis === "pct" ? p.toFixed(2) + "%" : p.toFixed(2),
+    };
+  }
+
+  /* ---------- 圈半径：面积 ∝ 金额 ---------- */
+  function radiusOf(money, circles) {
+    const ms = circles.map(c => c.money);
+    const lo = Math.min.apply(null, ms), hi = Math.max.apply(null, ms);
+    if (hi <= lo) return 15;
+    const t = (Math.sqrt(money) - Math.sqrt(lo)) / (Math.sqrt(hi) - Math.sqrt(lo));
+    return 6 + 24 * t;                     // 直径 12 ~ 60 px
+  }
+
+  function fmtMoney(m) {
+    return m >= 1e8 ? (m / 1e8).toFixed(2) + "亿"
+         : m >= 1e4 ? (m / 1e4).toFixed(1) + "万"
+         : Math.round(m) + "元";
+  }
+
+  /* ---------- 渲染 ---------- */
+  function render() {
+    const d = BUNDLES[cur], svg = $("chart");
+    svg.innerHTML = "";
+    S = scale(d);
+    const yZero = S.yOf(S.zero);
+
+    /* defs：0 轴上下雾状渐变（0 轴最浓，向两侧渐淡，与现有分时图一致） */
+    const defs = el("defs");
+    const gu = el("linearGradient", { id:"gUp", x1:"0", y1:"0", x2:"0", y2:"1", gradientUnits:"userSpaceOnUse" });
+    gu.setAttribute("y1", yZero); gu.setAttribute("y2", T);
+    gu.appendChild(el("stop", { offset:"0%",   "stop-color":"#ff4d4f", "stop-opacity":".115" }));
+    gu.appendChild(el("stop", { offset:"100%", "stop-color":"#ff4d4f", "stop-opacity":".018" }));
+    const gd = el("linearGradient", { id:"gDn", x1:"0", y1:"0", x2:"0", y2:"1", gradientUnits:"userSpaceOnUse" });
+    gd.setAttribute("y1", yZero); gd.setAttribute("y2", B);
+    gd.appendChild(el("stop", { offset:"0%",   "stop-color":"#23c26e", "stop-opacity":".115" }));
+    gd.appendChild(el("stop", { offset:"100%", "stop-color":"#23c26e", "stop-opacity":".018" }));
+    defs.appendChild(gu); defs.appendChild(gd);
+    svg.appendChild(defs);
+
+    /* 分区背景 */
+    svg.appendChild(el("rect", { x:L, y:T, width:PW, height:Math.max(0, yZero - T), fill:"url(#gUp)" }));
+    svg.appendChild(el("rect", { x:L, y:yZero, width:PW, height:Math.max(0, B - yZero), fill:"url(#gDn)" }));
+
+    /* 网格 + 左右刻度（左涨跌幅 / 右股价） */
+    const g = el("g"); svg.appendChild(g);
+    for (let k = 0; k <= 4; k++) {
+      const p = S.mn + (S.mx - S.mn) * k / 4, y = S.yOf(p);
+      g.appendChild(el("line", { x1:L, y1:y, x2:R, y2:y,
+        stroke:"rgba(255,255,255,.075)", "stroke-width":1 }));
+      const pc = S.pctOf(p);
+      const labL = el("text", { x:L-9, y:y+4, "text-anchor":"end",
+        fill: pc > 0.005 ? "#ff6b6e" : pc < -0.005 ? "#3fd383" : "#8a95a3", "font-size":12 });
+      labL.textContent = (pc > 0 ? "+" : "") + pc.toFixed(2) + "%";
+      g.appendChild(labL);
+      const labR = el("text", { x:R+9, y:y+4, fill:"#9aa5b2", "font-size":12 });
+      labR.textContent = S.priceLabel(p);
+      g.appendChild(labR);
+    }
+    /* 时间轴刻度 */
+    ["09:30","10:30","11:30/13:00","14:00","15:00"].forEach((t, k) => {
+      const x = L + PW * k / 4;
+      g.appendChild(el("line", { x1:x, y1:T, x2:x, y2:B,
+        stroke:"rgba(255,255,255,.055)", "stroke-width":1 }));
+      const tx = el("text", { x:x, y:B+22, "text-anchor":"middle", fill:"#68737f", "font-size":12 });
+      tx.textContent = t; g.appendChild(tx);
+    });
+    /* 0 轴虚线 */
+    g.appendChild(el("line", { x1:L, y1:yZero, x2:R, y2:yZero,
+      stroke:"rgba(255,255,255,.28)", "stroke-width":1, "stroke-dasharray":"5 4" }));
+
+    /* 分时价格线：整段纯白（与现有工具一致） */
+    const dd = d.series.map((s, k) => (k ? "L" : "M") +
+      S.xOf(s.i).toFixed(2) + " " + S.yOf(s.p).toFixed(2)).join(" ");
+    svg.appendChild(el("path", { d:dd, fill:"none", stroke:C_LINE,
+      "stroke-width":1.7, "stroke-linejoin":"round", "stroke-linecap":"round" }));
+
+    /* 大单圈层（开关控制） */
+    const layer = el("g", { id:"circles" }); svg.appendChild(layer);
+    if (show) {
+      d.circles.forEach(c => {
+        const cx = S.xOf(c.i), cy = S.yOf(c.p), r = radiusOf(c.money, d.circles);
+        const col = c.dir === 1 ? C_BUY : C_SELL;
+        const ring = el("circle", { cx, cy, r,
+          fill:col, "fill-opacity":".13", stroke:col, "stroke-width":1.9,
+          style:"cursor:pointer" });
+        ring.addEventListener("mousemove", (ev) => showTip(ev, c));
+        ring.addEventListener("mouseleave", hideTip);
+        layer.appendChild(ring);
+        /* 中心小实心点，方便定位到线上 */
+        layer.appendChild(el("circle", { cx, cy, r:1.9, fill:col }));
+      });
+    }
+
+    /* 标题栏文字 */
+    const tt = el("text", { x:L, y:30, fill:"#e8edf3", "font-size":16, "font-weight":600 });
+    tt.textContent = d.code + "  " + d.name + "   ·   " + (d.date || "当日") + " 分时";
+    svg.appendChild(tt);
+    const st = el("text", { x:R, y:30, "text-anchor":"end", fill:"#7d8896", "font-size":12 });
+    st.textContent = show
+      ? "大单标注已开 · 共 " + d.circles.length + " 个圈（" + d.raw_count + " 笔）"
+      : "大单标注已关 · 界面与现有分时图一致";
+    svg.appendChild(st);
+
+    /* 顶部统计 */
+    const buy = d.circles.filter(c => c.dir === 1).reduce((s, c) => s + c.money, 0);
+    const sell = d.circles.filter(c => c.dir === 2).reduce((s, c) => s + c.money, 0);
+    $("stat").innerHTML = "大单 <b>" + d.raw_count + "</b> 笔 · 圈 <b>" + d.circles.length +
+      "</b> 个 · 主买 <b style='color:#ff6b6e'>" + fmtMoney(buy) +
+      "</b> · 主卖 <b style='color:#3fd383'>" + fmtMoney(sell) + "</b>";
+    $("foot").innerHTML =
+      "数据源：同花顺 Level2 主力大单 <code>vaserviece.10jqka.com.cn/Level2/index.php?op=mainMonitorDetail&amp;stockcode=" +
+      d.code + "</code>（数据时点 " + (d.ntime || "收盘") + "，现价 " + d.price +
+      "，主买 " + d.mainbuy + " / 主卖 " + d.mainsell + "）<br>" +
+      "分时线：" + (d.axis === "pct" ? "同花顺 pricechange（项目服务未启动时的兜底）" :
+        "本项目 8773 /api/fenshi（" + d.fs_source + "），与将来融合的是同一条线") + "<br>" +
+      "口径：同一分钟、同一方向（tradetype 1=买 / 2=卖）的大单合并为一个圈，金额相加、笔数累计；" +
+      "圆心落在该分钟分时线上，圈面积 ∝ 成交金额。悬浮看逐笔明细。";
+  }
+
+  /* ---------- 悬浮明细 ---------- */
+  function showTip(ev, c) {
+    const t = $("tip");
+    let h = "<div class='t'>" + c.t + " · " +
+      (c.dir === 1 ? "<span class='buy'>买盘大单</span>" : "<span class='sell'>卖盘大单</span>") +
+      "</div>" +
+      "<div>合计 <b>" + fmtMoney(c.money) + "</b> · " + c.count + " 笔</div>";
+    c.items.slice(0, 8).forEach(it => {
+      h += "<div class='row'>" + it.time + " " + it.nature + " " +
+           it.volume + " @" + it.price + " → " + fmtMoney(it.money) + "</div>";
+    });
+    if (c.items.length > 8) h += "<div class='row'>… 还有 " + (c.items.length - 8) + " 笔</div>";
+    t.innerHTML = h;
+    t.style.display = "block";
+    const x = Math.min(ev.clientX + 14, window.innerWidth - 300);
+    const y = Math.min(ev.clientY + 14, window.innerHeight - 200);
+    t.style.left = x + "px"; t.style.top = y + "px";
+  }
+  function hideTip() { $("tip").style.display = "none"; }
+
+  render();
+})();
+</script>
+</body>
+</html>
