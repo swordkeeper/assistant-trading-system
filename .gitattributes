@@ -1,0 +1,15 @@
+# 统一换行，避免 Windows/Linux 来回改导致全文件 diff
+* text=auto
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.py  text eol=lf
+*.md  text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.jsonl text eol=lf
+
+*.png binary
+*.jpg binary
+*.zip binary
+*.tar.gz binary

@@ -1,0 +1,1464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>通达信分时 · TdxQuant</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#06080b; --card:#0b1017; --card2:#0e141d;
+    --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.11);
+    --tx:#e9eff7; --tx2:#93a1b3; --tx3:#5f6c7d;
+    --up:#ff4d4f; --down:#23c26e; --avg:#ffb454; --flat:#8a97a6;
+    --accent:#4c9aff;
+  }
+  html,body{height:100%}
+  body{
+    background:radial-gradient(1200px 600px at 20% -10%,#0d1520 0%,var(--bg) 55%) fixed,var(--bg);
+    color:var(--tx); min-height:100%;
+    font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Segoe UI",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased; padding:18px 16px 28px;
+    display:flex; align-items:stretch; gap:14px;
+  }
+  .wrap{max-width:none;margin:0;flex:1 1 auto;min-width:0}
+
+  /* ---------- 自选股侧栏 ---------- */
+  .side{flex:0 0 216px;width:216px;align-self:stretch;
+    display:flex;flex-direction:column;min-height:420px;
+    background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 9px 9px}
+  .side-hd{display:flex;align-items:center;gap:6px;padding:1px 3px 9px;border-bottom:1px solid var(--line)}
+  .side-hd b{font-size:12px;font-weight:600;color:var(--tx2);letter-spacing:.7px}
+  .side-hd .cnt{font-size:10.5px;color:var(--tx3);font-variant-numeric:tabular-nums}
+  .side-hd .add{margin-left:0;height:22px;min-width:22px;border-radius:7px;border:1px solid var(--line);
+    background:var(--card2);color:var(--tx2);font-size:14px;line-height:1;cursor:pointer;padding:0 3px;
+    display:flex;align-items:center;justify-content:center;transition:.16s;font-family:inherit;flex:0 0 auto}
+  .side-hd .add:hover{color:var(--accent);border-color:rgba(76,154,255,.5);background:rgba(76,154,255,.10)}
+  .side-hd .add.wide{margin-left:auto;width:auto;padding:0 7px;font-size:10.5px;letter-spacing:.2px}
+
+  .wl{list-style:none;margin:0;padding:5px 0 2px;overflow:auto;flex:1 1 auto;min-height:0}
+  .wl li{padding:6px 8px;border-radius:8px;cursor:pointer;position:relative;transition:.13s}
+  .wl li:hover{background:var(--card2)}
+  .wl li.on{background:rgba(76,154,255,.13);box-shadow:inset 0 0 0 1px rgba(76,154,255,.32)}
+  .wl .row1{display:flex;align-items:baseline;gap:6px}
+  .wl .n{font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wl li.on .n{color:#cfe3ff;font-weight:600}
+  .wl .p{font-size:11.5px;font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .wl .c{font-size:10.5px;color:var(--tx3);letter-spacing:.4px;margin-top:1px;font-variant-numeric:tabular-nums}
+  .wl li[data-code]{padding-right:42px}
+  .wl li.drag{opacity:.35}
+  .wl .act{position:absolute;right:3px;top:5px;display:flex;gap:1px;opacity:0;transition:.13s}
+  .wl li:hover .act{opacity:1}
+  .wl .act button{width:17px;height:17px;border:0;background:none;padding:0;color:var(--tx3);
+    font-size:12px;line-height:1;cursor:pointer;border-radius:5px;font-family:inherit}
+  .wl .act button:hover{background:rgba(255,255,255,.09)}
+  .wl .act .mx:hover{color:var(--accent)}
+  .wl .act .del:hover{color:var(--down)}
+
+  .wl > li.fd{padding:0;margin:1px 0}
+  .wl > li.fd:hover{background:none}
+  .wl > li.fd.drop{background:rgba(76,154,255,.10);box-shadow:inset 0 0 0 1px rgba(76,154,255,.42)}
+  .wl .fd-hd{display:flex;align-items:center;gap:5px;padding:5px 6px;border-radius:8px;cursor:pointer;
+    position:relative;transition:.13s}
+  .wl .fd-hd:hover{background:var(--card2)}
+  .wl .arw{width:10px;font-size:9.5px;color:var(--tx2);opacity:.75;display:inline-block;transition:transform .18s}
+  .wl .fd.open .arw{transform:rotate(90deg)}
+  .wl .fn{font-size:12.5px;font-weight:600;color:var(--tx2);flex:1;min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wl .fc{font-size:10px;color:var(--tx3);font-variant-numeric:tabular-nums;padding-right:14px}
+  .wl .fd-hd .fx{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:16px;height:16px;
+    border:0;background:none;padding:0;color:var(--tx3);font-size:12px;line-height:1;cursor:pointer;
+    opacity:0;transition:.13s;font-family:inherit;border-radius:5px}
+  .wl .fd-hd:hover .fx{opacity:1}
+  .wl .fd-hd .fx:hover{color:var(--down);background:rgba(255,255,255,.09)}
+  .wl .sub{list-style:none;margin:0;padding:0 0 2px 0;display:none}
+  .wl .fd.open .sub{display:block}
+  .wl .sub li{padding-left:18px}
+  .wl .sub .n{font-size:12.5px}
+
+  .wl > li.gsep{padding:9px 4px 3px;font-size:10px;color:var(--tx3);letter-spacing:.6px;
+    cursor:default;border-top:1px solid var(--line);margin-top:3px}
+  .wl > li.gsep:hover{background:none}
+  .wl .empty{padding:12px 6px;font-size:11.5px;color:var(--tx3);line-height:1.8;cursor:default}
+  .wl .empty:hover{background:none}
+
+  .wl .mk{padding:4px 3px}
+  .wl .mk input,.wl .rn{width:100%;height:26px;border-radius:7px;border:1px solid rgba(76,154,255,.5);
+    background:var(--card2);color:var(--tx);font-size:12px;padding:0 7px;outline:none;font-family:inherit}
+  .wl .rn{height:22px;font-weight:600}
+
+  .wmenu{position:fixed;z-index:90;min-width:152px;max-width:240px;background:#111a24;
+    border:1px solid var(--line2);border-radius:10px;padding:5px;box-shadow:0 16px 38px rgba(0,0,0,.62);
+    font-size:12px;max-height:62vh;overflow:auto}
+  .wmenu .mi{padding:6px 8px;border-radius:7px;cursor:pointer;color:var(--tx2);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;transition:.12s}
+  .wmenu .mi:hover{background:rgba(76,154,255,.14);color:#cfe3ff}
+  .wmenu .mi.dis{color:var(--tx3);cursor:default;background:none}
+  .wmenu .sep{height:1px;background:var(--line);margin:4px 2px}
+
+  .side-ft{display:flex;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+  .side-ft input{flex:1;min-width:0;height:28px;border-radius:8px;border:1px solid var(--line);
+    background:var(--card2);color:var(--tx);font-size:12px;padding:0 8px;outline:none;font-family:inherit;
+    letter-spacing:.4px}
+  .side-ft input::placeholder{color:var(--tx3);letter-spacing:0}
+  .side-ft input:focus{border-color:rgba(76,154,255,.5)}
+  .side-ft button{height:28px;padding:0 9px;border-radius:8px;border:1px solid var(--line);
+    background:var(--card2);color:var(--tx2);font-size:12px;cursor:pointer;font-family:inherit;transition:.16s}
+  .side-ft button:hover{color:var(--accent);border-color:rgba(76,154,255,.45)}
+
+  /* 小屏（页面比视口高）时侧栏改为吸附视口，保证输入框和列表始终能操作 */
+  @media (max-height:900px){
+    .side{position:sticky;top:14px;align-self:flex-start;
+      height:calc(100vh - 28px);min-height:0;max-height:none}
+  }
+
+  /* ---------- header ---------- */
+  .top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .title h1{font-size:22px;font-weight:700;letter-spacing:.3px}
+  .title .cd{font-size:13px;color:var(--tx2);letter-spacing:.6px;font-variant-numeric:tabular-nums}
+  .tag{font-size:11px;color:var(--accent);border:1px solid rgba(76,154,255,.35);
+    background:rgba(76,154,255,.08);border-radius:20px;padding:2px 9px;white-space:nowrap}
+  .tools{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .search{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);
+    border-radius:9px;padding:0 10px;height:34px;position:relative}
+  .search input{width:96px;background:none;border:0;outline:none;color:var(--tx);font-size:13px;
+    letter-spacing:.5px;font-family:inherit}
+  .search input::placeholder{color:var(--tx3)}
+
+  /* 名称联想下拉 */
+  .srbox{display:none;position:absolute;left:0;top:38px;width:290px;max-height:330px;overflow:auto;
+    background:#101823;border:1px solid rgba(255,255,255,.15);border-radius:11px;padding:5px;
+    box-shadow:0 18px 44px rgba(0,0,0,.66);z-index:30}
+  .srbox.show{display:block}
+  .sr{display:flex;align-items:center;gap:10px;padding:6px 9px;border-radius:7px;cursor:pointer;font-size:13px}
+  .sr:hover,.sr.on{background:rgba(76,154,255,.18)}
+  .sr .c{color:#7d8b9c;font-size:11.5px;letter-spacing:.5px;font-variant-numeric:tabular-nums;min-width:52px}
+  .sr .n{color:#e6edf6;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sr .m{color:#5f6c7d;font-size:10.5px}
+  .sr .hit{color:#4c9aff}
+  .srbox .hint{padding:9px 10px;color:#5f6c7d;font-size:12px;line-height:1.7}
+  .btn{height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);
+    color:var(--tx2);font-size:12.5px;cursor:pointer;font-family:inherit;
+    display:inline-flex;align-items:center;gap:6px;transition:.16s}
+  .btn:hover{color:var(--tx);border-color:var(--line2);background:var(--card2)}
+  .btn.on{color:#0b1017;background:var(--accent);border-color:var(--accent);font-weight:600}
+  /* 自动已开启但当前非交易时段：保留开启状态，用暖色表示"待机不取数" */
+  .btn.on.wait{color:var(--avg);background:rgba(255,180,84,.10);border-color:rgba(255,180,84,.45)}
+  .atz{font-size:10px;letter-spacing:0;opacity:.8;margin-left:1px}
+  select.btn{-webkit-appearance:none;appearance:none;padding-right:26px;
+    background-image:linear-gradient(45deg,transparent 50%,var(--tx3) 50%),linear-gradient(135deg,var(--tx3) 50%,transparent 50%);
+    background-position:calc(100% - 14px) 15px,calc(100% - 9px) 15px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--down);box-shadow:0 0 8px var(--down)}
+  .dot.off{background:var(--tx3);box-shadow:none}
+  .dot.wait{background:var(--avg);box-shadow:0 0 8px rgba(255,180,84,.7)}
+
+  /* ---------- hero ---------- */
+  .hero{display:flex;align-items:flex-end;gap:26px;margin:16px 0 12px;flex-wrap:wrap}
+  .px{display:flex;align-items:baseline;gap:12px}
+  .px .v{font-size:44px;font-weight:700;line-height:.95;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .px .d{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+  .up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--flat)}
+  .stats{display:grid;grid-template-columns:repeat(4,minmax(84px,1fr));gap:10px 30px;flex:1;min-width:340px;max-width:600px;
+    border-left:1px solid var(--line);padding-left:30px}
+  .st{display:flex;flex-direction:column;gap:2px}
+  .st b{font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--tx)}
+  .st span{font-size:10.5px;color:var(--tx3);letter-spacing:.5px}
+
+  /* ---------- chart ---------- */
+  .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);
+    border-radius:16px;padding:10px 8px 4px;position:relative;box-shadow:0 18px 50px rgba(0,0,0,.4)}
+  .chartbox{position:relative;width:100%;height:clamp(560px,calc(100vh - 330px),1400px);min-height:420px}
+  svg{display:block;width:100%;height:100%;overflow:visible}
+  .tip{position:absolute;pointer-events:none;opacity:0;transition:opacity .1s;
+    background:#0f1621;border:1px solid rgba(255,255,255,.14);border-radius:10px;
+    padding:9px 11px;font-size:12px;line-height:1.65;min-width:150px;
+    box-shadow:0 10px 30px rgba(0,0,0,.6);z-index:6;white-space:nowrap}
+  .tip .tt{color:var(--tx2);font-size:11px;margin-bottom:4px;letter-spacing:.4px}
+  .tip .r{display:flex;justify-content:space-between;gap:18px}
+  .tip .r i{font-style:normal;color:var(--tx3)}
+  .tip .r b{font-weight:600;font-variant-numeric:tabular-nums}
+
+  .note{margin:10px 2px 0;font-size:12px;color:#d8b163;background:rgba(216,177,99,.08);
+    border:1px solid rgba(216,177,99,.22);border-radius:9px;padding:7px 11px;display:none;line-height:1.6}
+  .note.show{display:block}
+
+  footer{margin-top:12px;font-size:11.5px;color:var(--tx3);line-height:1.9}
+  footer b{color:var(--tx2);font-weight:500}
+  footer a{color:var(--tx3);text-decoration:none;border-bottom:1px dotted rgba(255,255,255,.18)}
+
+  .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    color:var(--tx3);font-size:13px;letter-spacing:1px;background:rgba(6,8,11,.5);border-radius:12px;
+    padding:18px 26px;text-align:center;line-height:1.85}
+  .loading.err{color:#ff9b9d;background:rgba(30,10,12,.86);font-size:12.5px;letter-spacing:0}
+  .loading.hide{display:none}
+
+  @media (max-width:820px){
+    body{padding:14px 10px 26px;display:block}
+    .side{display:none}
+    .px .v{font-size:32px}
+    .stats{grid-template-columns:repeat(2,1fr);min-width:0;gap:10px 14px}
+    .tools{width:100%;margin-left:0}
+    .search{flex:1}
+    .search input{width:100%}
+  }
+</style>
+</head>
+<body>
+<aside class="side">
+  <div class="side-hd">
+    <b>自选股</b><span class="cnt" id="wCnt"></span>
+    <button class="add wide" id="wNewFd" title="新建一个自选文件夹">＋文件夹</button>
+    <button class="add" id="wAddCur" title="把当前股票加入自选（最外层）">＋</button>
+  </div>
+  <ul class="wl" id="wl"></ul>
+  <div class="side-ft">
+    <input id="wq" placeholder="代码 回车加入" autocomplete="off" spellcheck="false" maxlength="6">
+    <button id="wAdd" title="加入自选">加入</button>
+  </div>
+</aside>
+<div class="wrap">
+  <div class="top">
+    <div class="title">
+      <h1 id="hName">—</h1>
+      <span class="cd" id="hCode">—</span>
+      <span class="tag" id="hTag">通达信 TdxQuant</span>
+    </div>
+    <div class="tools">
+      <div class="search">
+        <input id="q" placeholder="代码 / 名称" autocomplete="off" spellcheck="false">
+        <button class="btn" id="go" style="height:24px;padding:0 8px;font-size:11px">切换</button>
+        <div class="srbox" id="sr"></div>
+      </div>
+      <select class="btn" id="daySel" title="交易日"></select>
+      <button class="btn" id="refresh" title="重新取数">刷新</button>
+      <button class="btn" id="autoBtn" title="盘中每 30 秒自动刷新">自动 <span class="dot off" id="autoDot"></span><span class="atz" id="autoTxt"></span></button>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="px">
+      <div class="v" id="hPx">—</div>
+      <div class="d" id="hChg"></div>
+    </div>
+    <div class="stats">
+      <div class="st"><b id="sOpen">—</b><span>今开</span></div>
+      <div class="st"><b id="sHigh">—</b><span>最高</span></div>
+      <div class="st"><b id="sLow">—</b><span>最低</span></div>
+      <div class="st"><b id="sAvg">—</b><span>均价</span></div>
+      <div class="st"><b id="sVol">—</b><span>成交量</span></div>
+      <div class="st"><b id="sAmt">—</b><span>成交额</span></div>
+      <div class="st"><b id="sAmp">—</b><span>振幅</span></div>
+      <div class="st"><b id="sDate">—</b><span>交易日</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="chartbox" id="box">
+      <svg id="svg" viewBox="0 0 1180 820" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <!-- 面积渐变：以昨收线（0 轴）为基准，靠 0 轴淡、离 0 轴远更浓。
+               userSpaceOnUse：所有分段共用同一坐标系，色块浓度只跟价格位置相关，
+               不会被每个小 path 各自拉伸导致深浅不一。y1/y2 在 render() 里按 yPre/MT/MB 重设。 -->
+          <linearGradient id="gUp" x1="0" y1="0" x2="0" y2="1" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#ff4d4f" stop-opacity=".035"/>
+            <stop offset="100%" stop-color="#ff4d4f" stop-opacity=".155"/>
+          </linearGradient>
+          <linearGradient id="gDown" x1="0" y1="0" x2="0" y2="1" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#23c26e" stop-opacity=".035"/>
+            <stop offset="100%" stop-color="#23c26e" stop-opacity=".155"/>
+          </linearGradient>
+          <pattern id="hatchGap" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+            <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(255,255,255,.055)" stroke-width="1.4"/>
+          </pattern>
+        </defs>
+        <g id="layerGrid"></g>
+        <g id="layerMain"></g>
+        <g id="layerVol"></g>
+        <g id="layerAxis"></g>
+        <g id="layerCross" style="pointer-events:none">
+          <line id="crV" x1="0" y1="0" x2="0" y2="0" stroke="rgba(255,255,255,.30)" stroke-width="1" stroke-dasharray="3 3" style="opacity:0"/>
+          <line id="crH" x1="0" y1="0" x2="0" y2="0" stroke="rgba(255,255,255,.30)" stroke-width="1" stroke-dasharray="3 3" style="opacity:0"/>
+          <circle id="crDot" r="3.2" fill="#fff" stroke="#0b1017" stroke-width="1.4" style="opacity:0"/>
+        </g>
+      </svg>
+      <div class="tip" id="tip"></div>
+      <div class="loading" id="loading">正在取数…</div>
+    </div>
+  </div>
+
+  <div class="note" id="note"></div>
+
+  <footer id="foot">
+    <b>数据源</b>：通达信 TdxQuant / 东方财富公开接口｜
+    <b>口径</b>：1 分钟线 240 根 + 09:30 开盘点，均价 = 累计成交额 / 累计成交量，成交量单位「手」
+  </footer>
+</div>
+
+<script>
+const EMBED = /*__DATA__*/ null;
+const VER = "v1.0";   // 版本号，页脚展示；里程碑归档见 CHANGELOG.md
+
+/* 版式尺寸：全部是"设计稿单位"，fitWidth() 会按窗口实际像素等比换算成 1:1 布局，
+   这样字不会因为拉伸而变小、图也不会溢出屏幕。 */
+const BASE_H = 820;              // 设计稿高
+let W = 1180, H = BASE_H;
+let L = 62, R = 62, T = 26;
+let MT = 26, MB = 598;           // 主图（572 高）
+let VT = 626, VB = 782;          // 量能（156 高）
+let AXY = 800;                   // 时间轴
+let PW = W - L - R;
+const N = 240;                   // 横向 240 格（0..240）
+
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const el = (n, attrs) => { const e = document.createElementNS(NS, n); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+const fmtPx = (v) => v == null || !isFinite(v) ? "—" : v.toFixed(2);
+const fmtPct = (v) => (v > 0 ? "+" : "") + v.toFixed(2) + "%";
+const fmtVol = (hand) => {
+  if (hand >= 1e8) return (hand / 1e8).toFixed(2) + "亿手";
+  if (hand >= 1e4) return (hand / 1e4).toFixed(2) + "万手";
+  return Math.round(hand) + "手";
+};
+const fmtAmt = (yuan) => {
+  if (yuan >= 1e8) return (yuan / 1e8).toFixed(2) + "亿";
+  if (yuan >= 1e4) return (yuan / 1e4).toFixed(0) + "万";
+  return Math.round(yuan) + "";
+};
+const cls = (v) => v > 0 ? "up" : v < 0 ? "down" : "flat";
+const xOf = (i) => L + (i / N) * PW;
+
+/* 横向铺满：纵向尺寸（H 与 MT/MB/VT/VB）保持不变，
+   按容器的实际宽高比反推 viewBox 宽度，这样宽屏不会变形，
+   也不会因为放大而把图顶出屏幕 —— 屏幕越宽，240 个点的横向间距越大。 */
+function fitWidth() {
+  const box = $("box");
+  const cw = box.clientWidth || 0, ch = box.clientHeight || 0;
+  if (!cw || !ch) return;
+  const k = ch / BASE_H;         // 纵向比例：把设计稿单位换算成实际像素
+  W = cw; H = ch;
+  L = Math.max(46, Math.round(62 * k));
+  R = Math.max(62, Math.round(64 * k));
+  T = Math.round(26 * k);
+  MT = T;
+  MB = Math.round(598 * k);
+  VT = Math.round(626 * k);
+  VB = Math.round(782 * k);
+  AXY = Math.round(800 * k);
+  PW = W - L - R;
+  const svg = $("svg");
+  if (svg) svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+}
+
+let DATA = null, S = null;
+
+function calcScale(D) {
+  const pre = D.pre_close || D.points[0].p;
+  let hi = -Infinity, lo = Infinity;
+  for (const p of D.points) {
+    hi = Math.max(hi, p.p, p.avg);
+    lo = Math.min(lo, p.p, p.avg);
+  }
+  hi = Math.max(hi, D.high || hi, pre);
+  lo = Math.min(lo, D.low || lo, pre);
+  let up = hi - pre, dn = pre - lo;
+  if (!(up + dn > 0)) { up = dn = Math.max(pre * 0.006, 0.01); }
+  // 上下各留 6% 余量即可：不再按"最大偏离"对称撑开，
+  // 否则单边跌停日会在上方空出半屏，白白浪费高度。
+  const pad = Math.max((up + dn) * 0.06, pre * 0.002);
+  let yMax = pre + up + pad;
+  let yMin = pre - dn - pad;
+  // 极窄幅日至少给 ±1%，免得把几分钱的噪声放大成剧烈波动
+  const minSide = pre * 0.01;
+  if (yMax - pre < minSide) yMax = pre + minSide;
+  if (pre - yMin < minSide) yMin = pre - minSide;
+  return { pre, yMax, yMin, span: yMax - pre };
+}
+const yOf = (p, s) => MB - ((p - s.yMin) / (s.yMax - s.yMin)) * (MB - MT);
+
+function render(D) {
+  DATA = D;
+  fitWidth();
+  const s = calcScale(D);
+  S = s;
+
+  /* ---- header ---- */
+  $("hName").textContent = D.name || D.code;
+  $("hCode").textContent = D.code + (D.market ? " · " + D.market : "");
+  const _bk = (D.source || {}).backend || "tqcenter";
+  const _who = _bk === "eastmoney" ? "东方财富" : "通达信 TdxQuant";
+  $("hTag").textContent = D.live ? _who + " · 盘中" : _who;
+
+  const chg = D.close - D.pre_close;
+  const pct = D.pre_close ? chg / D.pre_close * 100 : 0;
+  const k = cls(chg);
+  $("hPx").textContent = fmtPx(D.close);
+  $("hPx").className = "v " + k;
+  $("hChg").innerHTML = `<span class="${k}">${chg > 0 ? "+" : ""}${chg.toFixed(2)}</span>
+                         <span class="${k}">${fmtPct(pct)}</span>`;
+
+  $("sOpen").textContent = fmtPx(D.open);
+  $("sHigh").textContent = fmtPx(D.high);
+  $("sLow").textContent = fmtPx(D.low);
+  $("sAvg").textContent = fmtPx(D.avg);
+  $("sVol").textContent = fmtVol(D.volume / 100);
+  $("sAmt").textContent = fmtAmt(D.amount);
+  const amp = D.pre_close ? (D.high - D.low) / D.pre_close * 100 : 0;
+  $("sAmp").textContent = amp.toFixed(2) + "%";
+  $("sDate").textContent = D.date_text;
+
+  /* ---- grid ---- */
+  const g = $("layerGrid"); g.innerHTML = "";
+  // 水平网格 4 等分（含昨收中线）
+  for (let i = 0; i <= 4; i++) {
+    const y = MT + (MB - MT) * i / 4;
+    g.appendChild(el("line", { x1: L, y1: y, x2: L + PW, y2: y, stroke: "rgba(255,255,255,.055)", "stroke-width": 1 }));
+  }
+  // 昨收线
+  g.appendChild(el("line", { x1: L, y1: yOf(s.pre, s), x2: L + PW, y2: yOf(s.pre, s), stroke: "rgba(255,255,255,.20)", "stroke-width": 1, "stroke-dasharray": "4 4" }));
+  // 垂直网格：10:30 / 11:30(13:00) / 14:00
+  for (const i of [60, 120, 180]) {
+    g.appendChild(el("line", { x1: xOf(i), y1: MT, x2: xOf(i), y2: VB, stroke: "rgba(255,255,255,.045)", "stroke-width": 1 }));
+  }
+  g.appendChild(el("line", { x1: L, y1: VB + 2, x2: L + PW, y2: VB + 2, stroke: "rgba(255,255,255,.10)", "stroke-width": 1 }));
+
+  // 盘中实时：采样开始之前的那段本地没有分钟线，用淡斜纹标出（不是渲染错误）
+  const gapPts = D.points || [];
+  if (D.live && gapPts.length > 2) {
+    let gapEnd = -1;
+    for (let i = 1; i < gapPts.length; i++) {
+      if (gapPts[i].i - gapPts[i - 1].i <= 1) { gapEnd = gapPts[i - 1].i; break; }
+    }
+    if (gapEnd > 6) {
+      const gx1 = xOf(gapEnd);
+      g.appendChild(el("rect", {
+        x: L, y: MT, width: Math.max(0, gx1 - L), height: MB - MT, fill: "url(#hatchGap)"
+      }));
+      g.appendChild(el("text", {
+        x: (L + gx1) / 2, y: MT + 18, "text-anchor": "middle",
+        fill: "#5a6673", "font-size": 11.6, "letter-spacing": .3
+      })).textContent = "09:30–" + gapPts.find(p => p.i === gapEnd).t + " 本地无分钟线";
+    }
+  }
+
+  /* ---- main line ---- */
+  const m = $("layerMain"); m.innerHTML = "";
+  const pts = D.points;
+  const yPre = yOf(s.pre, s);           // 昨收线 = 0 轴
+  const C_UP = "#ff4d4f", C_DN = "#23c26e", C_FLAT = "#8a95a3";
+
+  // 渐变以昨收线为基准：0 轴淡 → 远端浓
+  const gu = $("gUp"), gd = $("gDown");
+  if (gu) { gu.setAttribute("y1", yPre); gu.setAttribute("y2", MT); }
+  if (gd) { gd.setAttribute("y1", yPre); gd.setAttribute("y2", MB); }
+
+  // 数据缺口处断线（盘中分钟线未落盘时不能连成假直线）
+  const segs = [];
+  let cur = [];
+  for (const p of pts) {
+    if (cur.length && p.i - cur[cur.length - 1].i > 1) { segs.push(cur); cur = []; }
+    cur.push(p);
+  }
+  if (cur.length) segs.push(cur);
+
+  /* 按 0 轴把一段折线切成红（在昨收上方）/ 绿（下方）若干块，
+     跨线处按比例插值出精确交点，保证换色点正好落在昨收线上。 */
+  const clsOf = (v, prevCls) => v > s.pre ? "up" : v < s.pre ? "down" : (prevCls || "flat");
+  function splitByZero(seg) {
+    const runs = [];
+    let run = null, prevCls = null, prev = null;
+    for (const p of seg) {
+      const c = clsOf(p.p, prevCls);
+      if (!run) { run = { cls: c, pts: [p] }; prevCls = c; prev = p; continue; }
+      if (c !== prevCls) {
+        const span = p.p - prev.p;
+        const t = span ? (s.pre - prev.p) / span : 0;   // 与昨收线的交点位置
+        const mid = {
+          i: prev.i + (p.i - prev.i) * t,
+          p: s.pre,
+          avg: prev.avg + (p.avg - prev.avg) * t,
+          v: 0, a: 0
+        };
+        run.pts.push(mid);
+        runs.push(run);
+        run = { cls: c, pts: [mid, p] };
+        prevCls = c;
+        prev = p;
+      } else {
+        run.pts.push(p); prev = p; prevCls = c;
+      }
+    }
+    if (run && run.pts.length) runs.push(run);
+    return runs;
+  }
+
+  const dOf = (list, key) => {
+    let d = "";
+    for (let i = 0; i < list.length; i++) {
+      d += (i ? "L" : "M") + xOf(list[i].i).toFixed(2) + " " + yOf(list[i][key], s).toFixed(2) + " ";
+    }
+    return d;
+  };
+
+  for (const seg of segs) {
+    if (seg.length === 1) {
+      const q = seg[0];
+      const c = q.p > s.pre ? C_UP : q.p < s.pre ? C_DN : C_FLAT;
+      m.appendChild(el("circle", { cx: xOf(q.i), cy: yOf(q.p, s), r: 2.2, fill: c }));
+      continue;
+    }
+    for (const run of splitByZero(seg)) {
+      const c = run.cls === "up" ? C_UP : run.cls === "down" ? C_DN : C_FLAT;
+      const dPath = dOf(run.pts, "p");
+
+      // 面积阴影：曲线 ↔ 昨收线之间。0 轴上方红、下方绿。
+      if (run.pts.length > 1) {
+        const x0 = xOf(run.pts[0].i), x1 = xOf(run.pts[run.pts.length - 1].i);
+        const areaD = dPath + `L ${x1.toFixed(2)} ${yPre.toFixed(2)} L ${x0.toFixed(2)} ${yPre.toFixed(2)} Z`;
+        const op = D.live ? ".72" : "1";
+        if (run.cls === "up" || run.cls === "down") {
+          m.appendChild(el("path", {
+            d: areaD, fill: run.cls === "up" ? "url(#gUp)" : "url(#gDown)",
+            stroke: "none", opacity: op
+          }));
+        }
+      }
+
+      m.appendChild(el("path", {
+        d: dPath, fill: "none", stroke: c, "stroke-width": 1.7,
+        "stroke-linejoin": "round", "stroke-linecap": "round"
+      }));
+      if (D.live) {
+        for (const p of run.pts) m.appendChild(el("circle", { cx: xOf(p.i), cy: yOf(p.p, s), r: 1.6, fill: c }));
+      }
+    }
+    // 均价线整段一条（不随 0 轴换色）
+    m.appendChild(el("path", {
+      d: dOf(seg, "avg"), fill: "none", stroke: "#ffb454", "stroke-width": 1.2, opacity: .92
+    }));
+  }
+
+  /* ---- volume ---- */
+  const v = $("layerVol"); v.innerHTML = "";
+  let vmax = 0;
+  for (const p of pts) vmax = Math.max(vmax, p.v);
+  if (vmax <= 0) vmax = 1;
+  const bw = Math.max(1.6, (PW / N) * 0.62);
+  const vh = VB - VT;
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i], prev = pts[i - 1];
+    const h = Math.max(0, (p.v / vmax) * vh);
+    if (h <= 0) continue;
+    const c = p.p >= prev.p ? "rgba(255,77,79,.75)" : "rgba(35,194,110,.75)";
+    v.appendChild(el("rect", {
+      x: (xOf(p.i) - bw / 2).toFixed(2), y: (VB - h).toFixed(2),
+      width: bw.toFixed(2), height: h.toFixed(2), fill: c, rx: .8
+    }));
+  }
+  // 量区不额外标注，单位与口径在页脚说明
+
+  /* ---- axis ---- */
+  const ax = $("layerAxis"); ax.innerHTML = "";
+  // 左价格轴
+  for (let i = 0; i <= 4; i++) {
+    const y = MT + (MB - MT) * i / 4;
+    const price = s.yMax - (s.yMax - s.yMin) * i / 4;
+    const pctv = (price - s.pre) / s.pre * 100;
+    ax.appendChild(el("text", {
+      x: L - 8, y: y + 3.5, "text-anchor": "end",
+      fill: Math.abs(pctv) < 1e-6 ? "#8a97a6" : (pctv > 0 ? "#ff7a7c" : "#3fd18a"),
+      "font-size": 12, "font-variant-numeric": "tabular-nums", opacity: .9
+    })).textContent = price.toFixed(2);
+    ax.appendChild(el("text", {
+      x: L + PW + 8, y: y + 3.5, "text-anchor": "start", fill: "#5f6c7d",
+      "font-size": 11.6, "font-variant-numeric": "tabular-nums"
+    })).textContent = (pctv > 0 ? "+" : "") + pctv.toFixed(2) + "%";
+  }
+  // 时间轴
+  const ticks = [[0, "09:30"], [60, "10:30"], [120, "11:30/13:00"], [180, "14:00"], [240, "15:00"]];
+  for (const [i, lab] of ticks) {
+    ax.appendChild(el("line", { x1: xOf(i), y1: AXY - 10, x2: xOf(i), y2: AXY - 6, stroke: "rgba(255,255,255,.16)", "stroke-width": 1 }));
+    const anchor = i === 0 ? "start" : i === 240 ? "end" : "middle";
+    ax.appendChild(el("text", {
+      x: xOf(i), y: AXY + 3, "text-anchor": anchor, fill: "#5f6c7d", "font-size": 11.6, "letter-spacing": .3
+    })).textContent = lab;
+  }
+  // 左轴单位
+  ax.appendChild(el("text", { x: L - 8, y: MT - 15, "text-anchor": "end", fill: "#4d5866", "font-size": 10.5 })).textContent = "价格";
+  ax.appendChild(el("text", { x: L + PW + 8, y: MT - 15, "text-anchor": "start", fill: "#4d5866", "font-size": 10.5 })).textContent = "涨跌幅";
+  ax.appendChild(el("text", {
+    x: L + 6, y: Math.max(yOf(s.pre, s) - 6, MT + 13), fill: "#6d7a8a", "font-size": 11.2
+  })).textContent = "昨收 " + s.pre.toFixed(2);
+
+  /* ---- note / footer ---- */
+  const note = $("note");
+  if (D.note) { note.textContent = D.note; note.classList.add("show"); }
+  else if (D.partial) { note.textContent = "当前为盘中不完整分时（客户端尚未下载当日分钟线）"; note.classList.add("show"); }
+  else note.classList.remove("show");
+
+  const src = D.source || {};
+  const _em = src.backend === "eastmoney";
+  const _srcName = _em
+    ? "东方财富公开行情接口"
+    : ("通达信 TdxQuant · " + (src.backend === "tqcenter" ? "tqcenter 本地客户端" : "HTTP 17709"));
+  const _docTxt = _em ? "数据来源" : "官方文档";
+  const _docUrl = src.doc || "https://help.tdx.com.cn/quant/docs/markdown/mindoc-1cfsjkbf8f3is/";
+  $("foot").innerHTML = `<b>数据源</b>：${_srcName}`
+    + (src.client ? `（${src.client}）` : "")
+    + `　<b>取数时点</b>：${src.fetched_at || "—"}　`
+    + `<b>口径</b>：1 分钟线 ${D.points.length - 1} 根，均价 = 累计成交额/累计成交量，量单位「手」`
+    + `　<b>版本</b>：${VER}　<a href="${_docUrl}" target="_blank">${_docTxt}</a>`;
+
+  $("loading").classList.add("hide");
+}
+
+/* ---------- 十字光标 ---------- */
+function bindCross() {
+  const box = $("box"), svg = $("svg"), tip = $("tip");
+  const crV = $("crV"), crH = $("crH"), crDot = $("crDot");
+
+  function move(ev) {
+    if (!DATA) return;
+    const rect = box.getBoundingClientRect();
+    const scale = rect.width / W;
+    let xs = (ev.clientX - rect.left) / scale;
+    let i = Math.round((xs - L) / PW * N);
+    i = Math.max(0, Math.min(N, i));
+    // 最近实际点
+    let best = null, bd = 1e9;
+    for (const p of DATA.points) {
+      const d = Math.abs(p.i - i);
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (!best) return;
+    const x = xOf(best.i), y = yOf(best.p, S);
+    crV.setAttribute("x1", x); crV.setAttribute("x2", x);
+    crV.setAttribute("y1", MT); crV.setAttribute("y2", VB);
+    crH.setAttribute("x1", L); crH.setAttribute("x2", L + PW);
+    crH.setAttribute("y1", y); crH.setAttribute("y2", y);
+    crDot.setAttribute("cx", x); crDot.setAttribute("cy", y);
+    crV.style.opacity = 1; crH.style.opacity = 1; crDot.style.opacity = 1;
+
+    const chg = best.p - DATA.pre_close;
+    const pct = DATA.pre_close ? chg / DATA.pre_close * 100 : 0;
+    const c = cls(chg);
+    tip.innerHTML = `<div class="tt">${best.t}　${DATA.date_text}</div>
+      <div class="r"><i>价格</i><b class="${c}">${fmtPx(best.p)}</b></div>
+      <div class="r"><i>涨跌</i><b class="${c}">${(chg > 0 ? "+" : "") + chg.toFixed(2)} (${fmtPct(pct)})</b></div>
+      <div class="r"><i>均价</i><b style="color:#ffb454">${fmtPx(best.avg)}</b></div>
+      <div class="r"><i>成交量</i><b>${fmtVol(best.v / 100)}</b></div>
+      <div class="r"><i>成交额</i><b>${fmtAmt(best.a)}</b></div>`;
+    tip.style.opacity = 1;
+
+    const px = x * scale, py = y * scale;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = px + 16; if (left + tw > rect.width - 6) left = px - tw - 16;
+    let top = Math.min(Math.max(py - th / 2, 6), rect.height - th - 6);
+    tip.style.left = left + "px"; tip.style.top = top + "px";
+  }
+  function leave() {
+    crV.style.opacity = 0; crH.style.opacity = 0; crDot.style.opacity = 0;
+    tip.style.opacity = 0;
+  }
+  box.addEventListener("mousemove", move);
+  box.addEventListener("mouseleave", leave);
+  box.addEventListener("touchmove", (e) => { if (e.touches[0]) move(e.touches[0]); }, { passive: true });
+  box.addEventListener("touchend", leave);
+}
+
+/* ---------- 数据加载 ---------- */
+const _qs = new URLSearchParams(location.search);
+let CUR = { code: (_qs.get("code") || "000001").trim(), date: _qs.get("date") || "" };
+let autoTimer = null;
+let LAST_AT = 0;
+const AUTO_KEY = "dm_auto";
+
+// 三种打开方式要分别处理：
+//   ① http://127.0.0.1:8773/  → 服务端已注入数据，刷新走整页重载（不碰 fetch）
+//   ② file:// 双击成品        → 相对路径会变成 file:///api/...，必须回连 8773
+//   ③ 第三方静态服务（如能力面板 127.0.0.1:65025/static-html/…）→ 同样回连 8773
+const SELF_PORT = "8773";
+const ON_SELF = location.protocol === "http:" && location.port === SELF_PORT;
+const API_BASE = ON_SELF ? "" : "http://127.0.0.1:8773";
+
+async function fetchJSON(path, timeoutMs) {
+  const url = /^https?:\/\//i.test(path) ? path : API_BASE + path;
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), timeoutMs || 45000);
+  let r;
+  try {
+    r = await fetch(url, { cache: "no-store", signal: ctrl.signal });
+  } catch (e) {
+    clearTimeout(tid);
+    const err = new Error(e && e.name === "AbortError"
+      ? "取数超时，本机服务没有响应"
+      : (API_BASE
+        ? "连不上本机服务 " + API_BASE
+          + "。请先双击「启动东财分时.bat」再刷新；若浏览器开了系统代理，请把 127.0.0.1 加入代理例外。"
+        : "连不上服务。若浏览器开了系统代理，请把 127.0.0.1 加入代理例外。"));
+    err.conn = true;      // 标成"通道不通"，调用方据此决定要不要退回整页重载
+    throw err;
+  }
+  clearTimeout(tid);
+  let j;
+  try {
+    j = await r.json();
+  } catch (e) {
+    throw new Error("服务返回异常内容（HTTP " + r.status + "）");
+  }
+  if (!r.ok || j.error) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+
+function setDays(list, cur) {
+  const sel = $("daySel");
+  sel.innerHTML = "";
+  const now = new Date();
+  const today = "" + now.getFullYear()
+    + String(now.getMonth() + 1).padStart(2, "0")
+    + String(now.getDate()).padStart(2, "0");
+  for (const d of list) {
+    const o = document.createElement("option");
+    o.value = d;
+    const txt = d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6, 8);
+    // 今天在通达信本地库通常只有开盘一根，标注清楚免得误以为取不到数；
+    // 但收盘后不该再写"盘中"，否则和"价格不动"矛盾
+    o.textContent = d === today ? txt + (marketState().open ? "（今日·盘中）" : "（今日）") : txt;
+    if (d === cur) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+
+/* ---------- 前端分时缓存 ----------
+   切自选股不再整页重载：取回的数据按"代码+日期"存在内存 Map 里，
+   同一只再切回去直接贴图（0 延迟，不发请求）。
+   · 收盘后 / 午休 / 未开盘 / 周末 / 历史日期 → 数据已定格，缓存长期有效；
+   · 盘中 → 只认 5 秒内的缓存；更久的先贴旧图（不白屏），再静默补最新价。 */
+const FS = new Map();          // "代码|日期" → { j, at }
+const FS_RUN = new Map();      // 同一只正在取数时复用同一个 Promise
+const FS_TTL_LIVE = 5000;
+let LAST_ERR = null;
+let LOAD_SEQ = 0;
+
+function fsKey(code, day) {
+  const c = String(code || "").replace(/\D/g, "").slice(0, 6) || String(code || "");
+  return c + "|" + ((!day || day === todayStr()) ? "" : day);
+}
+function fsGet(code, day) { return FS.get(fsKey(code, day)); }
+function fsPut(code, day, j) { FS.set(fsKey(code, day), { j: j, at: Date.now() }); }
+
+function fsURL(code, day) {
+  const srcPref = _qs.get("source") || "auto";
+  return "/api/fenshi?code=" + encodeURIComponent(code)
+    + (day ? "&date=" + day : "") + "&source=" + encodeURIComponent(srcPref);
+}
+
+/* 单次取数；同代码同日期并发时共用一个请求 */
+function fsFetch(code, day, force) {
+  const k = fsKey(code, day);
+  let p = force ? null : FS_RUN.get(k);
+  if (!p) {
+    p = fetchJSON(fsURL(code, day) + (force ? "&fresh=1" : ""));
+    FS_RUN.set(k, p);
+    p.then(() => null, () => null).then(() => { if (FS_RUN.get(k) === p) FS_RUN.delete(k); });
+  }
+  return p;
+}
+
+/* 把一份数据贴到页面上：图 + 标题 + 日期下拉 + 侧栏高亮 */
+function applyData(j, opts) {
+  opts = opts || {};
+  CUR = { code: j.code, date: j.date };
+  render(j);
+  if ($("wl")) wMark();
+  if (!opts.quiet) $("q").value = String(j.code).slice(0, 6);
+  // 地址栏跟着走（不重载）：这样按 F5、复制链接都还是当前这只股票。
+  // file:// 下 replaceState 会抛错，吞掉即可。
+  try {
+    const p2 = new URLSearchParams(location.search);
+    p2.set("code", String(j.code).slice(0, 6));
+    if (j.date) p2.set("date", j.date);
+    history.replaceState(null, "", "?" + p2.toString());
+  } catch (e) { /* ignore */ }
+  if (j.days) setDays(j.days, j.date);
+  LAST_AT = Date.now();
+  paintAutoTag();
+}
+
+async function load(code, day, opts) {
+  opts = opts || {};
+  // 连点几只时，先发的慢请求不能回来把后点的图覆盖掉，用序号丢弃过期结果
+  const seq = ++LOAD_SEQ;
+  const live = (!day || day === todayStr()) && marketState().open;
+  const rec = fsGet(code, day);
+
+  if (rec && !opts.force) {
+    applyData(rec.j, opts);                       // 有缓存先贴，用户看不到"正在取数"
+    $("loading").classList.add("hide");
+    if (!live || Date.now() - rec.at < FS_TTL_LIVE) return true;
+    opts = Object.assign({}, opts, { quiet: true, soft: true });   // 盘中：继续静默补最新
+  }
+
+  if (!opts.soft) {
+    $("loading").classList.remove("hide", "err");
+    $("loading").textContent = "正在取数…";
+  }
+  try {
+    const j = await fsFetch(code, day, !!opts.force);
+    fsPut(code, day, j);
+    if (seq !== LOAD_SEQ) return true;   // 已被后来的点击接管，正常结束   // 已经切到别的股票了，这次结果作废
+    applyData(j, opts);
+    $("loading").classList.add("hide");
+    LAST_ERR = null;
+    return true;
+  } catch (e) {
+    LAST_ERR = e;
+    if (seq !== LOAD_SEQ) return true;   // 已被后来的点击接管，正常结束
+    if (opts.quiet || opts.soft) {
+      // 自动刷新 / 后台补价失败不打断阅读，只在按钮上标一下
+      $("loading").classList.add("hide");
+      $("autoBtn").title = "最近一次刷新失败：" + e.message;
+      return false;
+    }
+    $("loading").classList.add("err");
+    $("loading").textContent = "取数失败：" + e.message;
+    return false;
+  }
+}
+
+/* 鼠标悬停就先把数据拉回来（只拉没缓存过的），点下去基本是瞬间出图 */
+let _preT = null;
+function prefetch(code) {
+  if (!/^\d{6}$/.test(String(code || ""))) return;
+  if (fsGet(code, "")) return;
+  if (FS_RUN.has(fsKey(code, ""))) return;
+  fsFetch(code, "", false).then((j) => fsPut(code, "", j)).catch(() => {});
+}
+function prefetchSoon(code) {
+  clearTimeout(_preT);
+  _preT = setTimeout(() => prefetch(code), 240);
+}
+
+/* 轻提示（叠加/搜索失败等） */
+let _toastT = null;
+function toast(msg) {
+  const t = $("toast"); if (!t) return;
+  clearTimeout(_toastT);
+  if (!msg) { t.classList.remove("show"); return; }
+  t.textContent = msg;
+  t.classList.add("show");
+  _toastT = setTimeout(() => t.classList.remove("show"), 1900);
+}
+
+async function bootstrap() {
+  bindCross();
+  if (EMBED) {
+    applyData(EMBED);
+    fsPut(EMBED.code, EMBED.date, EMBED);   // 首屏这只也进缓存，切走再切回来是瞬时的
+    return;
+  }
+  // 服务端模式
+  try {
+    const st = await fetchJSON("/api/status");
+    $("hTag").title = "客户端：" + (st.client || "未找到") + "　通道：" + st.backend;
+  } catch (e) { /* ignore */ }
+  await load(CUR.code, "");
+}
+
+/* 只有确实由 8773 服务端渲染时才用整页重载；
+   在预览面板/本地文件里，仍走 fetch 回连 8773。 */
+const SRV = !!(EMBED && ON_SELF);
+
+function navTo(code, day) {
+  const p = new URLSearchParams();
+  p.set("code", code);
+  if (day) p.set("date", day);
+  const sp = _qs.get("source");
+  if (sp) p.set("source", sp);
+  location.href = "?" + p.toString();
+}
+
+/* 切股票 / 切日期：默认走局部 fetch（不整页重载，缓存命中就是 0 延迟）；
+   只有 fetch 通道彻底不通时，才退回整页重载兜底。 */
+async function goLoad(code, day) {
+  const ok = await load(code, day);
+  if (!ok && SRV && LAST_ERR && LAST_ERR.conn) navTo(code, day);
+}
+
+/* ---------- 交互：代码 / 名称 切换 ---------- */
+const SR = $("sr");
+let SR_ITEMS = [], SR_IDX = -1, SR_T = null, SR_SEQ = 0;
+
+function srClose() {
+  SR.classList.remove("show");
+  SR.innerHTML = "";
+  SR_ITEMS = []; SR_IDX = -1;
+}
+function srMark(i) {
+  const rows = SR.querySelectorAll(".sr");
+  if (!rows.length) return;
+  SR_IDX = Math.max(0, Math.min(rows.length - 1, i));
+  rows.forEach((r, k) => r.classList.toggle("on", k === SR_IDX));
+  const on = rows[SR_IDX];
+  if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+}
+function srPaint(items, kw, err) {
+  SR.innerHTML = "";
+  SR_ITEMS = items; SR_IDX = -1;
+  if (err) {
+    const d = document.createElement("div"); d.className = "hint";
+    d.textContent = err; SR.appendChild(d); SR.classList.add("show"); return;
+  }
+  if (!items.length) {
+    const d = document.createElement("div"); d.className = "hint";
+    d.textContent = "没找到「" + kw + "」。可以只输两三个字，或直接用 6 位代码。";
+    SR.appendChild(d); SR.classList.add("show"); return;
+  }
+  items.forEach((it, idx) => {
+    const d = document.createElement("div");
+    d.className = "sr"; d.dataset.code = it.code;
+    const c = document.createElement("span"); c.className = "c"; c.textContent = it.code;
+    const n = document.createElement("span"); n.className = "n"; n.textContent = it.name;
+    // 命中的那几个字高亮一下，一眼能看出为什么被搜出来
+    if (kw && it.name.indexOf(kw) >= 0) {
+      const k = it.name.indexOf(kw);
+      n.innerHTML = "";
+      n.append(document.createTextNode(it.name.slice(0, k)));
+      const s = document.createElement("span"); s.className = "hit"; s.textContent = kw;
+      n.append(s, document.createTextNode(it.name.slice(k + kw.length)));
+    }
+    const m = document.createElement("span"); m.className = "m";
+    m.textContent = /^6/.test(it.code) ? "沪" : /^[03]/.test(it.code) ? "深" : "京";
+    d.append(c, n, m);
+    d.onmouseenter = () => srMark(idx);
+    d.onclick = (e) => { e.stopPropagation(); srPick(idx); };
+    SR.appendChild(d);
+  });
+  SR.classList.add("show");
+}
+
+async function srFetch(kw) {
+  const j = await fetchJSON("/api/search?q=" + encodeURIComponent(kw), 9000);
+  return (j.items || []);
+}
+function srSearch(kw) {
+  const seq = ++SR_SEQ;
+  srFetch(kw).then((items) => {
+    if (seq !== SR_SEQ) return;
+    if ($("q").value.trim() !== kw) return;   // 输入已经变了，丢弃旧结果
+    srPaint(items, kw);
+  }).catch((e) => {
+    if (seq === SR_SEQ) srPaint([], kw, "搜索失败：" + e.message);
+  });
+}
+function srPick(i) {
+  const it = SR_ITEMS[i];
+  if (!it) return;
+  $("q").value = it.code;
+  srClose();
+  goLoad(it.code, "");
+}
+/* 回车：6 位代码直连；名称则取候选第一条（没有候选就先搜一次） */
+async function submitQ() {
+  const v = $("q").value.trim();
+  if (!v) return;
+  if (/^\d{6}$/.test(v)) { srClose(); return goLoad(v, ""); }
+  if (SR_ITEMS.length) return srPick(SR_IDX >= 0 ? SR_IDX : 0);
+  try {
+    const items = await srFetch(v);
+    if (items.length) srPaint(items, v);
+    else toast("没找到「" + v + "」，可以只输两三个字，或用 6 位代码");
+  } catch (e) {
+    toast("搜索失败：" + e.message);
+  }
+}
+
+$("go").onclick = () => submitQ();
+$("q").addEventListener("input", (e) => {
+  const v = e.target.value.trim();
+  clearTimeout(SR_T);
+  if (!v) { srClose(); return; }
+  if (/^\d{6}$/.test(v)) { srClose(); prefetchSoon(v); return; }
+  SR_T = setTimeout(() => srSearch(v), 200);
+});
+$("q").addEventListener("keydown", (e) => {
+  if (SR.classList.contains("show") && SR_ITEMS.length) {
+    if (e.key === "ArrowDown") { e.preventDefault(); return srMark(SR_IDX + 1); }
+    if (e.key === "ArrowUp") { e.preventDefault(); return srMark(SR_IDX - 1); }
+    if (e.key === "Escape") { e.preventDefault(); return srClose(); }
+  }
+  if (e.key === "Enter") { e.preventDefault(); submitQ(); }
+});
+$("q").addEventListener("blur", () => setTimeout(srClose, 130));
+/* 手动刷新一定绕过缓存，哪怕收盘也想重新拉一次 */
+$("refresh").onclick = async () => {
+  const ok = await load(CUR.code, CUR.date || "", { force: true });
+  if (!ok && SRV && LAST_ERR && LAST_ERR.conn) location.reload();
+};
+$("daySel").onchange = (e) => goLoad(CUR.code, e.target.value);
+
+/* ---------- 自动刷新 ---------- */
+function todayStr() {
+  const n = new Date();
+  return "" + n.getFullYear()
+    + String(n.getMonth() + 1).padStart(2, "0")
+    + String(n.getDate()).padStart(2, "0");
+}
+
+/* A 股交易时段（周一至周五）：09:15 集合竞价 → 11:30 午休 → 13:00 → 15:00 收盘。
+   非交易时段价格不会动，定时取数纯属空转，所以自动按钮点亮后进入"待机"，
+   定时器照常走（每 30 秒检查一次），一旦进入交易时段就自动恢复取数。 */
+const SESSIONS = [[9 * 60 + 15, 11 * 60 + 30], [13 * 60, 15 * 60]];
+function marketState(now) {
+  const n = now || new Date();
+  const wd = n.getDay();
+  if (wd === 0 || wd === 6) return { open: false, why: "周末休市" };
+  const m = n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60;
+  for (const [a, b] of SESSIONS) if (m >= a && m <= b) return { open: true, why: "交易中" };
+  if (m < SESSIONS[0][0]) return { open: false, why: "未开盘" };
+  if (m < SESSIONS[1][0]) return { open: false, why: "午间休市" };
+  return { open: false, why: "已收盘" };
+}
+/* 自动刷新当前是否应该真的取数：开着 + 看的是今天 + 在交易时段 */
+function autoLive() {
+  if (!autoTimer) return { live: false, why: "off" };
+  if (CUR.date && CUR.date !== todayStr()) return { live: false, why: "历史日期" };
+  const st = marketState();
+  return { live: st.open, why: st.why };
+}
+
+function paintAutoTag() {
+  const b = $("autoBtn"), d = $("autoDot"), t = $("autoTxt");
+  if (!autoTimer) {
+    b.classList.remove("on", "wait");
+    d.classList.add("off"); d.classList.remove("wait");
+    if (t) t.textContent = "";
+    b.title = "盘中每 30 秒自动刷新";
+    return;
+  }
+  const a = autoLive();
+  if (a.live) {
+    const lt = LAST_AT
+      ? new Date(LAST_AT).toLocaleTimeString("zh-CN", { hour12: false })
+      : "—";
+    b.classList.add("on"); b.classList.remove("wait");
+    d.classList.remove("off", "wait");
+    if (t) t.textContent = "";
+    b.title = "自动刷新已开启（30 秒/次）· 上次 " + lt + "　点击可关闭";
+  } else {
+    b.classList.add("on", "wait");
+    d.classList.remove("off"); d.classList.add("wait");
+    if (t) t.textContent = "· 待机";
+    b.title = "自动刷新已开启，当前" + a.why + "，价格不动已暂停取数；"
+      + (a.why === "历史日期" ? "切回今日后自动恢复" : "开盘后自动恢复（每 30 秒）")
+      + "　点击可关闭";
+  }
+}
+/* 用局部 fetch 刷新，不整页重载 —— 这样按钮状态和滚动位置都不会丢。
+   只有 fetch 通道彻底不通时才退回整页 reload，靠 localStorage 恢复状态。 */
+async function autoTick() {
+  if (!autoLive().live) { paintAutoTag(); return; }   // 非交易时段 / 历史日期：一个请求都不发
+  const ok = await load(CUR.code, CUR.date || "", { quiet: true });
+  paintAutoTag();
+  if (!ok && SRV) location.reload();
+}
+function setAuto(on, silent) {
+  if (on) {
+    if (autoTimer) clearInterval(autoTimer);
+    // 定时器常驻：非交易时段只是空跑一次判断（开销可忽略），到点自动开始取数
+    autoTimer = setInterval(autoTick, 30000);
+    try { localStorage.setItem(AUTO_KEY, "1"); } catch (e) {}
+    paintAutoTag();
+    if (!silent) autoTick();   // 交易中立刻刷一次；非交易时段 autoTick 会自己跳过
+  } else {
+    if (autoTimer) clearInterval(autoTimer);
+    autoTimer = null;
+    try { localStorage.setItem(AUTO_KEY, "0"); } catch (e) {}
+    paintAutoTag();
+  }
+}
+$("autoBtn").onclick = () => setAuto(!autoTimer);
+
+/* ---------- 自选股侧栏（支持文件夹分组） ---------- */
+const W_KEY = "dm_watch";
+let STORE = { v: 2, root: [], folders: [] };   // root = 最外层；folders = [{id,name,open,items}]
+let WATCH = [];                                // 所有股票的扁平视图（批量行情 / 查重用）
+let MNU = null, MKROW = null;
+
+function wFlat() {
+  WATCH = STORE.root.concat(...STORE.folders.map(f => f.items));
+  return WATCH;
+}
+function wSave() {
+  STORE.v = 2;
+  try { localStorage.setItem(W_KEY, JSON.stringify(STORE)); } catch (e) {}
+  wFlat();
+}
+function wLoad() {
+  const okCode = x => x && /^\d{6}$/.test(String(x.code));
+  const norm = a => (Array.isArray(a) ? a : []).filter(okCode)
+    .map(x => ({ code: String(x.code), name: x.name || "" }));
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(W_KEY) || "null"); } catch (e) { raw = null; }
+  if (Array.isArray(raw)) return { v: 2, root: norm(raw), folders: [] };   // 旧版扁平列表升级
+  if (raw && typeof raw === "object") {
+    return {
+      v: 2,
+      root: norm(raw.root),
+      folders: (Array.isArray(raw.folders) ? raw.folders : [])
+        .filter(f => f && f.id)
+        .map(f => ({
+          id: String(f.id), name: String(f.name || "文件夹"),
+          open: f.open !== false, items: norm(f.items)
+        }))
+    };
+  }
+  return { v: 2, root: [], folders: [] };
+}
+STORE = wLoad(); wFlat();
+
+/* 找股票当前所在的数组（最外层 or 某个文件夹的 items） */
+function wHere(code) {
+  if (STORE.root.some(w => w.code === code)) return STORE.root;
+  for (const f of STORE.folders) if (f.items.some(w => w.code === code)) return f.items;
+  return null;
+}
+/* 移动：target 为 null → 最外层；否则文件夹 id */
+function wMove(code, target) {
+  const from = wHere(code); if (!from) return;
+  const i = from.findIndex(w => w.code === code); if (i < 0) return;
+  let to = STORE.root;
+  if (target) {
+    const f = STORE.folders.find(x => x.id === target);
+    if (!f) return;
+    to = f.items; f.open = true;
+  }
+  if (to === from) return;
+  const item = from.splice(i, 1)[0];
+  if (to.some(w => w.code === code)) { from.splice(i, 0, item); return; }
+  to.push(item);
+  wSave(); wRender();
+}
+function wDelCode(code) {
+  const arrs = [STORE.root].concat(STORE.folders.map(f => f.items));
+  for (const a of arrs) {
+    const i = a.findIndex(w => w.code === code);
+    if (i >= 0) { a.splice(i, 1); break; }
+  }
+  wSave(); wRender();
+}
+
+/* ---------- 浮层菜单 ---------- */
+function wCloseMenu() { if (MNU) { try { MNU.remove(); } catch (e) {} MNU = null; } }
+function wPlace(m, anchor) {
+  m.style.visibility = "hidden";
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+  let left = Math.min(r.left, innerWidth - mw - 12);
+  if (left < 8) left = 8;
+  let top = r.bottom + 5;
+  if (top + mh > innerHeight - 8) top = Math.max(8, r.top - mh - 5);
+  m.style.left = left + "px"; m.style.top = top + "px";
+  m.style.visibility = "";
+  MNU = m;
+}
+function wMenuItem(m, txt, fn, disabled) {
+  const d = document.createElement("div");
+  d.className = "mi" + (disabled ? " dis" : "");
+  d.textContent = txt;
+  if (!disabled) d.onclick = (e) => { e.stopPropagation(); wCloseMenu(); fn(); };
+  m.appendChild(d);
+  return d;
+}
+
+/* 股票 → 移动到哪个文件夹 */
+function wOpenMove(anchor, code) {
+  wCloseMenu();
+  const here = wHere(code);
+  const m = document.createElement("div"); m.className = "wmenu";
+  if (here !== STORE.root) wMenuItem(m, "↥ 移到最外层", () => wMove(code, null));
+  if (!STORE.folders.length) {
+    wMenuItem(m, "还没有文件夹，先点 ＋文件夹", () => {}, true);
+  } else {
+    const sp = document.createElement("div"); sp.className = "sep"; m.appendChild(sp);
+    for (const f of STORE.folders) {
+      if (f.items === here) continue;
+      wMenuItem(m, "▸  " + f.name, () => wMove(code, f.id));
+    }
+    if (here && here !== STORE.root) {
+      const sp2 = document.createElement("div"); sp2.className = "sep"; m.appendChild(sp2);
+      wMenuItem(m, "＋ 新建文件夹并移入…", () => {
+        wMakeFolder((nm) => {
+          STORE.folders.push({ id: "f" + Date.now().toString(36), name: nm, open: true, items: [] });
+          wSave(); wRender(); wMove(code, STORE.folders[STORE.folders.length - 1].id);
+        });
+      });
+    }
+  }
+  wPlace(m, anchor);
+}
+
+/* 删除文件夹：有股票时二次确认 */
+function wDelFolderAsk(anchor, f) {
+  wCloseMenu();
+  if (!f.items.length) {
+    STORE.folders = STORE.folders.filter(x => x.id !== f.id);
+    wSave(); wRender(); return;
+  }
+  const m = document.createElement("div"); m.className = "wmenu";
+  wMenuItem(m, "删除文件夹，股票移到最外层", () => {
+    const i = STORE.folders.findIndex(x => x.id === f.id);
+    if (i >= 0) { STORE.root.push(...STORE.folders[i].items); STORE.folders.splice(i, 1); }
+    wSave(); wRender();
+  });
+  wMenuItem(m, "删除文件夹 + 里面 " + f.items.length + " 只股票", () => {
+    STORE.folders = STORE.folders.filter(x => x.id !== f.id);
+    wSave(); wRender();
+  });
+  wPlace(m, anchor);
+}
+
+/* ---------- 新建 / 重命名 ---------- */
+function wMakeFolder(after) {
+  const ul = $("wl"); if (!ul) return;
+  if (MKROW) { const i = MKROW.querySelector("input"); if (i) i.focus(); return; }
+  const li = document.createElement("li"); li.className = "mk";
+  const inp = document.createElement("input");
+  inp.maxLength = 20; inp.placeholder = "文件夹名，回车确定";
+  li.appendChild(inp);
+  ul.insertBefore(li, ul.firstChild);
+  MKROW = li;
+  inp.focus();
+  let done = false;
+  const fin = (save) => {
+    if (done) return; done = true;
+    const v = inp.value.trim();
+    if (li.parentNode) li.remove();
+    MKROW = null;
+    if (save && v) {
+      if (typeof after === "function") { after(v); return; }
+      STORE.folders.push({ id: "f" + Date.now().toString(36), name: v, open: true, items: [] });
+      wSave(); wRender();
+    }
+  };
+  inp.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") fin(true);
+    else if (e.key === "Escape") fin(false);
+  };
+  inp.onblur = () => fin(true);
+}
+function wRename(f, spanEl) {
+  const inp = document.createElement("input");
+  inp.className = "rn"; inp.value = f.name; inp.maxLength = 20;
+  spanEl.replaceWith(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  const fin = (save) => {
+    if (done) return; done = true;
+    const v = inp.value.trim();
+    if (save && v) f.name = v;
+    wSave(); wRender();
+  };
+  inp.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") fin(true);
+    else if (e.key === "Escape") fin(false);
+  };
+  inp.onblur = () => fin(true);
+}
+
+/* ---------- 渲染 ---------- */
+function wMark() {
+  const cur = (CUR.code || "").slice(0, 6);
+  for (const li of document.querySelectorAll("#wl li[data-code]"))
+    li.classList.toggle("on", li.dataset.code === cur);
+}
+function wRow(w, folderId) {
+  const li = document.createElement("li");
+  li.dataset.code = w.code;
+  if (folderId) li.dataset.fid = folderId;
+  li.draggable = true;
+
+  const r1 = document.createElement("div"); r1.className = "row1";
+  const n = document.createElement("span"); n.className = "n"; n.textContent = w.name || w.code;
+  const p = document.createElement("span"); p.className = "p";
+  r1.appendChild(n); r1.appendChild(p);
+  const c = document.createElement("div"); c.className = "c"; c.textContent = w.code;
+  li.appendChild(r1); li.appendChild(c);
+
+  const act = document.createElement("div"); act.className = "act";
+  const mv = document.createElement("button");
+  mv.className = "mx"; mv.textContent = "→"; mv.title = "移动到文件夹 / 移出文件夹";
+  mv.onclick = (e) => { e.stopPropagation(); wOpenMove(mv, w.code); };
+  const del = document.createElement("button");
+  del.className = "del"; del.textContent = "×"; del.title = "从自选中删除";
+  del.onclick = (e) => { e.stopPropagation(); wDelCode(w.code); };
+  act.appendChild(mv); act.appendChild(del);
+  li.appendChild(act);
+
+  li.onclick = () => {
+    // 先把高亮切过去再取数：否则要等数据回来才有反馈，点下去像没反应
+    for (const x of document.querySelectorAll("#wl li[data-code]"))
+      x.classList.toggle("on", x === li);
+    goLoad(w.code, "");
+  };
+  li.onmouseenter = () => prefetchSoon(w.code);
+  li.ondragstart = (e) => {
+    e.dataTransfer.setData("text/plain", w.code);
+    e.dataTransfer.effectAllowed = "move";
+    li.classList.add("drag");
+  };
+  li.ondragend = () => li.classList.remove("drag");
+  return li;
+}
+function wRender() {
+  const ul = $("wl"); if (!ul) return;
+  wCloseMenu(); MKROW = null;
+  ul.innerHTML = "";
+  const total = STORE.root.length + STORE.folders.reduce((a, f) => a + f.items.length, 0);
+  $("wCnt").textContent = total ? String(total) : "";
+
+  for (const f of STORE.folders) {
+    const li = document.createElement("li");
+    li.className = "fd" + (f.open ? " open" : "");
+    li.dataset.fid = f.id;
+
+    const hd = document.createElement("div"); hd.className = "fd-hd";
+    const arw = document.createElement("span"); arw.className = "arw"; arw.textContent = "▶";
+    const fn = document.createElement("span"); fn.className = "fn"; fn.textContent = f.name;
+    fn.title = "双击改名";
+    const fc = document.createElement("span"); fc.className = "fc";
+    fc.textContent = String(f.items.length || 0);
+    const fx = document.createElement("button"); fx.className = "fx"; fx.textContent = "×";
+    fx.title = "删除文件夹";
+    fx.onclick = (e) => { e.stopPropagation(); wDelFolderAsk(fx, f); };
+    hd.appendChild(arw); hd.appendChild(fn); hd.appendChild(fc); hd.appendChild(fx);
+    hd.onclick = () => { f.open = !f.open; wSave(); wRender(); };
+    fn.ondblclick = (e) => { e.stopPropagation(); wRename(f, fn); };
+
+    const sub = document.createElement("ul"); sub.className = "sub";
+    for (const w of f.items) sub.appendChild(wRow(w, f.id));
+
+    li.appendChild(hd); li.appendChild(sub);
+
+    hd.addEventListener("dragover", (e) => { e.preventDefault(); li.classList.add("drop"); });
+    hd.addEventListener("dragleave", () => li.classList.remove("drop"));
+    hd.addEventListener("drop", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      li.classList.remove("drop");
+      const code = e.dataTransfer.getData("text/plain");
+      if (code) wMove(code, f.id);
+    });
+    ul.appendChild(li);
+  }
+
+  if (STORE.folders.length && STORE.root.length) {
+    const sp = document.createElement("li"); sp.className = "gsep";
+    sp.textContent = "未分组";
+    ul.appendChild(sp);
+  }
+  for (const w of STORE.root) ul.appendChild(wRow(w, ""));
+
+  if (!total && !STORE.folders.length) {
+    ul.innerHTML = "";
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "还没有自选。点右上角 ＋ 把当前股票加进来，或在下面输入代码；点 ＋文件夹 可建分组。";
+    ul.appendChild(li);
+  }
+  wMark();
+  wQuote();
+}
+
+/* 一次批量取名称 + 最新价，顺手把缺的名称补进 localStorage */
+async function wQuote() {
+  if (!WATCH.length) return;
+  let j;
+  try {
+    j = await fetchJSON("/api/quotes?codes=" + encodeURIComponent(WATCH.map(w => w.code).join(",")), 12000);
+  } catch (e) { return; }
+  const map = {};
+  for (const it of (j.items || [])) map[String(it.code).slice(0, 6)] = it;
+  let dirty = false;
+  for (const li of document.querySelectorAll("#wl li[data-code]")) {
+    const code = li.dataset.code, it = map[code];
+    if (!it) continue;
+    const w = WATCH.find(z => z.code === code);
+    if (w && !w.name && it.name) {
+      w.name = it.name; dirty = true;
+      const n = li.querySelector(".n"); if (n) n.textContent = it.name;
+    }
+    const p = li.querySelector(".p"); if (!p) continue;
+    if (it.price > 0 && it.pre_close > 0) {
+      const pct = (it.price / it.pre_close - 1) * 100;
+      p.textContent = (pct > 0 ? "+" : "") + pct.toFixed(2) + "%";
+      p.className = "p " + (pct > 0 ? "up" : pct < 0 ? "down" : "flat");
+    } else { p.textContent = ""; }
+  }
+  if (dirty) wSave();
+}
+
+function wAdd(code, name) {
+  code = String(code || "").trim().replace(/\D/g, "").slice(0, 6);
+  if (!/^\d{6}$/.test(code)) { $("wq").placeholder = "要 6 位代码"; return; }
+  if (WATCH.some(w => w.code === code)) {
+    const li = document.querySelector('#wl li[data-code="' + code + '"]');
+    if (li) {
+      li.style.transition = "none"; li.style.background = "rgba(76,154,255,.28)";
+      setTimeout(() => { li.style.transition = ""; li.style.background = ""; }, 420);
+    }
+    return;
+  }
+  STORE.root.push({ code: code, name: name || "" });
+  wSave(); wRender();
+}
+
+if ($("wl")) {
+  $("wNewFd").onclick = () => wMakeFolder();
+  $("wAddCur").onclick = () => wAdd((CUR.code || "").slice(0, 6), (DATA && DATA.name) || "");
+  $("wAdd").onclick = () => {
+    const v = $("wq").value;
+    $("wq").value = ""; $("wq").placeholder = "代码 回车加入";
+    wAdd(v);
+  };
+  $("wq").addEventListener("keydown", (e) => { if (e.key === "Enter") $("wAdd").click(); });
+  /* 拖到空白区 = 移出到最外层 */
+  const ul = $("wl");
+  ul.addEventListener("dragover", (e) => e.preventDefault());
+  ul.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const code = e.dataTransfer.getData("text/plain");
+    if (code) wMove(code, null);
+  });
+  document.addEventListener("click", wCloseMenu);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") wCloseMenu(); });
+}
+bootstrap();
+if ($("wl")) wRender();
+
+/* 整页重载（切股票/切日期/手动刷新）后恢复自动状态，避免"亮一下就灭"。
+   URL 带 ?auto=1 / auto=0 可直接指定；否则读上次记忆。
+   历史日期不自动刷新（看了也没新数据），但状态保留在 localStorage。 */
+try {
+  const a = _qs.get("auto");
+  if (a === "1" || a === "0") localStorage.setItem(AUTO_KEY, a);
+  if (localStorage.getItem(AUTO_KEY) === "1"
+      && (!CUR.date || CUR.date === todayStr())) {
+    setAuto(true, true);
+  }
+} catch (e) {}
+
+/* 窗口尺寸变化（拖动窗口 / 全屏 / 换显示器）时重算宽度并重绘 */
+let _rzT = null;
+window.addEventListener("resize", () => {
+  clearTimeout(_rzT);
+  _rzT = setTimeout(() => {
+    fitWidth();
+    if (DATA) render(DATA);
+  }, 150);
+});
+</script>
+</body>
+</html>

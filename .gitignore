@@ -1,0 +1,32 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# ---- 运行时产物 ----
+apps/fenshi/cache/
+logs/*.log
+logs/*.txt
+*.log
+
+# ---- 调试截图 / 临时数据（历史上产生过很多，不再入库） ----
+_shot_*.png
+shot*.png
+*.tmp
+*.bak
+
+# ---- 会话原始记录（体积大，只保留转出的 md）----
+docs/sessions/raw/*.jsonl
+
+# ---- 备份包 ----
+backups/
+*.tar.gz
+*.zip
+!archive/*.zip
+
+# ---- 系统 ----
+Thumbs.db
+desktop.ini
+.DS_Store
