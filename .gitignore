@@ -7,10 +7,6 @@ venv/
 
 # ---- 运行时产物 ----
 apps/fenshi/cache/
-apps/market/cache_store.json
-apps/zt_analysis/data/
-apps/zt_analysis/reports/*.html
-__pycache__/
 logs/*.log
 logs/*.txt
 *.log

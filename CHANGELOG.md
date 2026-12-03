@@ -10,31 +10,20 @@
 
 ---
 
-## v2.1.0 — 2026-12-03 · 接入大盘盘面与涨停复盘两个模块
+## v2.1.1 — 2026-12-03 · 清理误加模块，恢复单一个股分时项目
 
-从 C 盘旧工作目录补迁三个模块，项目从「单一分时工具」变成「盘面 + 个股 + 盘后复盘」三件套。
+用户明确项目只保留「个股分析 + 分时图叠加」。因此移除一切非 `apps/fenshi/` 的应用与专属内容：
 
-**新增应用**
+- 删除 `apps/market/`（大盘盘面、竞价采集）。
+- 删除 `apps/zt_analysis/`（涨停复盘、异动分析及其数据/报告）。
+- 删除 `scripts/start_market.bat`、`docs/reference/`、多模块 ADR 与对应迁移复盘。
+- `status.bat` / `stop.bat` / `health_check.py` 恢复为只管理 8773 一个个股分时服务。
+- `AGENTS.md` 增加范围铁律：**禁止擅自新增其他项目或模块**。
+- `health_check.py` 修正盘中未走完时的误报：只要接口有有效分时点即通过，少于 240 点给提示而非错误。
 
-| 模块 | 位置 | 能力 | 入口 |
-|---|---|---|---|
-| 大盘盘面 | `apps/market/` | 6 指数分时、全市场涨跌家数、两市成交额、涨跌停/一字/炸板、三条趋势序列 | `scripts\start_market.bat` → 8771 |
-| 盘后复盘 | `apps/zt_analysis/` | 涨停池三源交叉验证、涨停全景表、概念周期曲线、异动解析报告 | `python analyze.py` 链路 |
-| 竞价采样 | `apps/market/auction.py` | 09:15–09:25 逐秒采虚拟匹配价/量（东财 trends2 采不到） | `python auction.py 002685` |
+**保留不动**：`apps/fenshi/` 的个股分时、自选股、叠加对比、三档坐标、多源取数、缓存与历史归档。
 
-**关键改造**
-
-- `zt_analysis` 六个脚本原本全部硬编码 `C:/Users/.../zt_analysis` 绝对路径，迁机器必崩 → 统一改为 `BASE = os.path.dirname(os.path.abspath(__file__))` + `data/` / `reports/` 相对目录。
-- 数据与产物分层：中间数据进 `data/`（14MB，不入 git），报告进 `reports/`（`*.md` 入库留样本，`*.html` 不入库）。
-- `scripts\stop.bat` / `status.bat` 改为同时管理 8771 与 8773 两个端口。
-
-**明确不迁**
-
-- `stock_fenshi`（288K）：`fenshi.py/html` 已被 `apps/fenshi` 完全取代，仅 `auction.py` 有独立价值，已单独取出。
-- 其余非交易工具（`pdf_scanify` / `stamp_maker` / `ink_extract` / `tools_suite` / `whiteboard_app` / `skill_installers`）与交易系统无关，留在原位。
-- `tdx_abnormal` 的通达信 DLL 函数源码与异动公式笔记 → 作为参考资料放 `docs/reference/tdx_abnormal/`。
-
-**验证**：8771 页面 200 / 85KB，`/api/overview` 200（6 指数、总成交额 18182.76 亿、休市态正确）；`zt_analysis` 全链路跑通，产出 926 只股票 / 1613 次涨停 / 2653 概念，双源一致率 89.9%。
+**验证**：只保留 `apps/fenshi/`；8773 页面与接口正常；自检通过；git 历史仍保留误加模块的记录，可追溯但不再属于当前项目。
 
 ---
 
