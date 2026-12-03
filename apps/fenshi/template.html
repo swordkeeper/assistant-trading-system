@@ -342,7 +342,7 @@
 
 <script>
 const EMBED = /*__DATA__*/ null;
-const VER = "v2.1.3";   // 版本号，页脚展示；项目级版本见根目录 VERSION / CHANGELOG.md
+const VER = "v2.1.4";   // 版本号，页脚展示；项目级版本见根目录 VERSION / CHANGELOG.md
 
 /* 版式尺寸：全部是"设计稿单位"，fitWidth() 会按窗口实际像素等比换算成 1:1 布局，
    这样字不会因为拉伸而变小、图也不会溢出屏幕。 */
@@ -446,6 +446,56 @@ function limitPrices(D, pct) {
   };
 }
 
+/* 一只股票当日实际到达的价格范围，统一换算成相对自身昨收的百分比。
+   分钟的 h/l、日级 high/low 都要看，免得瞬间触板但收盘没封住时漏判。 */
+function stockPctRange(j) {
+  const pre = Number(j && (j.pre_close || (j.points && j.points[0] && j.points[0].p)));
+  if (!(pre > 0)) return null;
+  let hi = -Infinity, lo = Infinity;
+  const put = (v) => {
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) { hi = Math.max(hi, n); lo = Math.min(lo, n); }
+  };
+  put(pre);
+  for (const p of ((j && j.points) || [])) {
+    put(p.p); put(p.o); put(p.h); put(p.l);
+  }
+  put(j.high); put(j.low); put(j.open); put(j.close);
+  if (!Number.isFinite(hi) || !Number.isFinite(lo)) return null;
+  return { pre, hi, lo, hiPct: (hi / pre - 1) * 100, loPct: (lo / pre - 1) * 100 };
+}
+
+/* 叠加组的「涨停界 / 跌停界」：
+   - 标准档位就是 ±10% 或 ±20%，不会因为主图昨收的四舍五入变成 ±9.95%。
+   - 只有真正触及自身涨跌停的 10cm/20cm 股票，才用它按交易所规则算出的实际涨幅放宽边界。
+   - 多只触板股取上边界最大涨幅、下边界最小跌幅（例如 +9.96% 与 +10.03% 取 +10.03%）。
+   - 所有可见股票的实际极值单独保留，供无涨跌幅限制等行情继续撑开坐标。 */
+function groupLimitBounds(D, lp) {
+  let upPct = lp, downPct = -lp, dataHiPct = -Infinity, dataLoPct = Infinity;
+  const hits = [];
+  const list = [{ name: D.name || D.code, j: D }].concat(
+    (typeof OVL !== "undefined" ? OVL : []).map((o) => ({ name: o.name || o.code, j: o.j }))
+  );
+  for (const it of list) {
+    const r = stockPctRange(it.j);
+    if (!r) continue;
+    dataHiPct = Math.max(dataHiPct, r.hiPct);
+    dataLoPct = Math.min(dataLoPct, r.loPct);
+    // 只认与当前档位相同涨跌幅制度且真实触板的股票；0.005 元是“到分”的容差。
+    if (limitPctOf(it.j) !== lp) continue;
+    const lim = limitPrices(it.j, lp);
+    if (r.hi >= lim.up - 0.005) {
+      upPct = Math.max(upPct, lim.upPct);
+      hits.push(it.name + " 涨停 " + fmtPct(lim.upPct));
+    }
+    if (r.lo <= lim.down + 0.005) {
+      downPct = Math.min(downPct, lim.downPct);
+      hits.push(it.name + " 跌停 " + fmtPct(lim.downPct));
+    }
+  }
+  return { upPct, downPct, dataHiPct, dataLoPct, hits };
+}
+
 function calcScale(D, mode) {
   const pre = D.pre_close || D.points[0].p;
   let hi = -Infinity, lo = Infinity;
@@ -458,18 +508,25 @@ function calcScale(D, mode) {
 
   const m = SCALE_MODES.find((x) => x.id === mode) || SCALE_MODES[0];
   if (m.lp > 0) {
-    const lim = limitPrices(D, m.lp);
-    let yMax = lim.up;
-    let yMin = lim.down;
-    // 新股前 5 日、北交所 30cm 等会超出所选边界，按实际数据撑开，别把线画到框外。
-    // 但真实涨跌停价仍保留在 limitUp/limitDown，图中继续画线标注，不会“撑开后就找不到”。
+    const bnd = groupLimitBounds(D, m.lp);
+    const boundaryUp = pre * (1 + bnd.upPct / 100);
+    const boundaryDown = pre * (1 + bnd.downPct / 100);
+    let yMax = boundaryUp, yMin = boundaryDown;
+    // 叠加股或主图的无限制行情超出边界时，继续按实际数据撑开，别把线画到框外。
+    if (Number.isFinite(bnd.dataHiPct)) yMax = Math.max(yMax, pre * (1 + bnd.dataHiPct / 100));
+    if (Number.isFinite(bnd.dataLoPct)) yMin = Math.min(yMin, pre * (1 + bnd.dataLoPct / 100));
     yMax = Math.max(yMax, hi);
     yMin = Math.min(yMin, lo);
+    // 主图自己的真实涨跌停线仍按到分价格保留，与「叠加组边界」是两个概念。
+    const lim = limitPrices(D, m.lp);
     return {
       pre, yMax, yMin, span: yMax - pre, mode: m.id, lp: m.lp,
       limitUp: lim.up, limitDown: lim.down,
       upPct: lim.upPct, downPct: lim.downPct,
-      expanded: yMax > lim.up + 1e-9 || yMin < lim.down - 1e-9,
+      boundaryUp, boundaryDown,
+      boundaryUpPct: bnd.upPct, boundaryDownPct: bnd.downPct,
+      limitHits: bnd.hits,
+      expanded: yMax > boundaryUp + 1e-9 || yMin < boundaryDown - 1e-9,
     };
   }
 
@@ -489,6 +546,14 @@ function calcScale(D, mode) {
 const yOf = (p, s) => MB - ((p - s.yMin) / (s.yMax - s.yMin)) * (MB - MT);
 
 /* ---------- 坐标模式切换 ---------- */
+function boundarySummary(withHits) {
+  if (!S || !S.lp || S.boundaryUpPct == null || S.mode !== scaleMode().id) return "";
+  const txt = "；涨停界 " + fmtPct(S.boundaryUpPct) + " / 跌停界 " + fmtPct(S.boundaryDownPct);
+  if (!withHits) return txt;
+  return txt + (S.limitHits && S.limitHits.length
+    ? "（触板：" + S.limitHits.join("、") + "）"
+    : "（无触板，按标准边界）");
+}
 function paintScaleBtn() {
   const b = $("scaleBtn");
   if (!b) return;
@@ -498,7 +563,8 @@ function paintScaleBtn() {
   const lim = DATA && m.lp ? limitPrices(DATA, m.lp) : null;
   b.title = "切换纵轴坐标（快捷键 ;）：自适应铺满 → ±10% 为界 → ±20% 为界"
     + (DATA && limitPctOf(DATA) ? "；本股实际涨跌幅限制 ±" + limitPctOf(DATA) + "%" : "")
-    + (lim ? "；涨停 " + lim.up.toFixed(2) + " / 跌停 " + lim.down.toFixed(2) : "");
+    + (lim ? "；本股涨停 " + lim.up.toFixed(2) + " / 跌停 " + lim.down.toFixed(2) : "")
+    + boundarySummary(true);
   b.classList.toggle("alt", m.id !== "fit");
 }
 function cycleScale() {
@@ -510,12 +576,12 @@ function cycleScale() {
   const real = DATA ? limitPctOf(DATA) : 0;
   const lim = DATA && m.lp ? limitPrices(DATA, m.lp) : null;
   const detail = lim
-    ? "（涨停 " + lim.up.toFixed(2) + " / 跌停 " + lim.down.toFixed(2) + "）"
+    ? "（本股涨停 " + lim.up.toFixed(2) + " / 跌停 " + lim.down.toFixed(2) + "）"
     : "";
   // 手动选的边界和这只票的实际限制不一致时点明；撑开后限价线仍会画在图中。
   const extra = (m.lp && real && real !== m.lp)
     ? "；本股实际 ±" + real + "%，限价线仍按所选档位标出" : "";
-  toast("纵轴：" + m.name + detail + extra);
+  toast("纵轴：" + m.name + detail + boundarySummary(false) + extra);
 }
 function bindScaleKey() {
   const box = $("box");
@@ -591,6 +657,24 @@ function render(D) {
     const yu = yOf(s.limitUp, s), yd = yOf(s.limitDown, s);
     g.appendChild(el("line", { x1: L, y1: yu, x2: L + PW, y2: yu, stroke: "rgba(255,77,79,.42)", "stroke-width": 1, "stroke-dasharray": "7 5" }));
     g.appendChild(el("line", { x1: L, y1: yd, x2: L + PW, y2: yd, stroke: "rgba(35,194,110,.42)", "stroke-width": 1, "stroke-dasharray": "7 5" }));
+  }
+  // 叠加组有股票真实触板、且实际涨停涨幅超过标准档位时，画出「最宽涨停界/跌停界」。
+  if (s.boundaryUpPct != null &&
+      (s.boundaryUpPct > s.lp + 0.005 || s.boundaryDownPct < -s.lp - 0.005)) {
+    const putBoundary = (price, pct, word, isUp) => {
+      const y = Math.max(MT + .5, Math.min(MB - .5, yOf(price, s)));
+      g.appendChild(el("line", {
+        x1: L, y1: y, x2: L + PW, y2: y, stroke: "#ffe066",
+        "stroke-width": 1, "stroke-dasharray": "3 4", opacity: .38
+      }));
+      const ty = isUp ? MT + 14 : MB - 6;
+      g.appendChild(el("text", {
+        x: L + 6, y: ty, fill: "#ffe066", "font-size": 10.4,
+        stroke: "#0b0f14", "stroke-width": 3, "paint-order": "stroke", opacity: .86
+      })).textContent = word + " " + fmtPct(pct);
+    };
+    putBoundary(s.boundaryUp, s.boundaryUpPct, "叠加涨停界", true);
+    putBoundary(s.boundaryDown, s.boundaryDownPct, "叠加跌停界", false);
   }
   // 垂直网格：10:30 / 11:30(13:00) / 14:00
   for (const i of [60, 120, 180]) {
@@ -739,7 +823,9 @@ function render(D) {
   for (let i = 0; i <= 4; i++) {
     const y = MT + (MB - MT) * i / 4;
     const price = s.yMax - (s.yMax - s.yMin) * i / 4;
-    const pctv = (price - s.pre) / s.pre * 100;
+    let pctv = (price - s.pre) / s.pre * 100;
+    // 叠加组上下界不完全对称时，浮点误差可能把 0 算成 -0.00%，先归零。
+    if (Math.abs(pctv) < 1e-9) pctv = 0;
     ax.appendChild(el("text", {
       x: L + PW + 8, y: y + 3.5, "text-anchor": "start",
       fill: Math.abs(pctv) < 1e-6 ? "#8a97a6" : (pctv > 0 ? "#ff7a7c" : "#3fd18a"),
@@ -934,14 +1020,19 @@ function paintChips() {
   }
 }
 
+/* 叠加组变了：p10/p20 的涨停界可能跟着变，必须重算坐标，不能只重画叠加线。 */
+function repaintForOverlays() {
+  if (DATA && scaleMode().lp > 0) render(DATA);
+  else { drawOverlays(); paintChips(); paintScaleBtn(); }
+}
 function clearOverlay() {
   if (!OVL.length) return;
   OVL = [];
-  drawOverlays(); paintChips();
+  repaintForOverlays();
 }
 function removeOverlay(code) {
   OVL = OVL.filter((o) => o.code !== code);
-  drawOverlays(); paintChips();
+  repaintForOverlays();
 }
 
 async function addOverlay(code) {
@@ -971,7 +1062,7 @@ async function addOverlay(code) {
   const used = new Set(OVL.map((o) => o.color));
   const st = OVL_STYLES.find((s) => !used.has(s.c)) || OVL_STYLES[0];
   OVL.push({ code: code, name: j.name || code, color: st.c, dash: st.d, day: day, j: j });
-  drawOverlays(); paintChips();
+  repaintForOverlays();
   toast("已叠加 " + (j.name || code) + "（按涨跌幅对齐）");
 }
 
@@ -985,7 +1076,7 @@ async function refreshOverlays() {
       o.j = j; o.name = j.name || o.name;
     } catch (e) { /* 单只失败不影响其他 */ }
   }
-  drawOverlays(); paintChips();
+  repaintForOverlays();
 }
 
 /* 拖自选股到图上 = 叠加。
