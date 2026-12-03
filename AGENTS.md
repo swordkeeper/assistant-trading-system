@@ -14,7 +14,7 @@
 5. **不要动这些**：`apps/fenshi/cache/`（历史行情缓存，删了要重新联网抓）、`archive/`（历史归档）、`docs/sessions/raw/`（原始对话，只追加不修改）。
 6. **没验证不算完成**：改完必须跑 `python scripts/health_check.py`，涉及页面的改动还要用 headless Chrome 真点一遍（见 `docs/06_开发规范.md` 的验证清单）。
 7. **后台服务只开一个**：8773 永远只保留 **1 个**进程。每次改动的固定顺序是 **停掉旧服务 → 改文件 → 启动同一个服务 → 打开页面**；不要叠加启动多个后台服务/任务，也不要换端口。模板只在启动时读一次，所以必须重启，但重启的是「同一个」服务，不是另开一个。
-8. **用户每句话都要先记录**：需求、修改意见、bug、**纯提问（只答不改）** 一律先在 `docs/sessions/需求与修改流水.md` 追加一条（用户原话要点 + 我的方案/回答 + 执行结果），再动手或回答；具体改动另写 `docs/sessions/<日期>_<主题>_复盘.md`。所有记录与改动**只发生在 `E:\辅助交易系统` 内**，不要写到 WorkBuddy 推荐的本地工作目录。
+8. **每次操作都记一笔**：在 `docs/sessions/需求与修改流水.md` 追加一小段「日期 + 做了什么」就行，别搞编号、模板、一堆文档。**所有内容、中间文件、运行都只在 `E:\辅助交易系统` 内**，不要写到 WorkBuddy 本地目录。
 
 ---
 
@@ -105,12 +105,12 @@ python scripts\health_check.py
 
 | 用户说 | 你要做 |
 |---|---|
-| **用户说任何话**（需求 / 修改 / bug / 纯疑问） | **先在 `docs/sessions/需求与修改流水.md` 追加一条记录**，再执行或回答；一行代码没动也要记 |
-| 「加个功能 / 改个样式」 | 先在 `docs/01_需求规格.md` 补需求 → 改 `template.html`（前端）或 `server.py`（数据）→ 停旧服务 → 启同一个 → 打开页面 → 验证 → 更新 `PROJECT_STATE.md` 和 session 日志 |
+| 任何一次操作 | 在 `docs/sessions/需求与修改流水.md` 追加一小段即可（都在项目内） |
+| 「加个功能 / 改个样式」 | 先在 `docs/01_需求规格.md` 补需求 → 改 `template.html`（前端）或 `server.py`（数据）→ 停旧服务 → 启同一个 → 打开页面 → 验证 → 更新 `PROJECT_STATE.md` |
 | 「数据不对 / 报错」 | 先 `python scripts\health_check.py` 看是哪一档数据源挂了；东财常见坑见 `docs/03_数据源与取数链路.md` 的「已知故障」 |
 | 「页面打不开」 | 8773 是否只有 1 个进程在监听 → 是否本机代理把 127.0.0.1 也代理了（用 `--noproxy` 测） |
 | 「发个版」 | 改 `VERSION` + `CHANGELOG.md` → `git commit` → `git tag vX.Y.Z` |
-| 「继续上次没做完的」 | 读 `PROJECT_STATE.md` 的「进行中 / 下一步」+ 最近 session 日志 + 流水账最后几条 |
+| 「继续上次没做完的」 | 读 `PROJECT_STATE.md` 的「进行中 / 下一步」+ 最近 session 日志 |
 | 「迁到别的机器」 | 装 Python 3.10+、git clone 或整目录拷贝，跑 `scripts/health_check.py`；通达信源需要本机客户端 |
 
 ---
@@ -139,7 +139,7 @@ python scripts\health_check.py
 4. `docs/01_需求规格.md` / `PROJECT_STATE.md` 已同步；
 5. `docs/sessions/<日期>_<主题>_复盘.md` 记了这次改了什么、踩了什么坑；
 6. 有意义的节点已 `git commit`（+ tag）。
-7. **`docs/sessions/需求与修改流水.md` 已记这一条**（含用户原话要点与方案），且 8773 只有 1 个服务并已打开页面。
+7. `docs/sessions/需求与修改流水.md` 已记这一笔。
 
 ---
 
@@ -149,5 +149,5 @@ python scripts\health_check.py
 - 想看**功能边界和交互细节** → `docs/04_功能手册.md`
 - 想**排障** → `docs/05_运维手册.md`
 - 想**接手/换人** → `docs/07_交接指南.md`
-- 想看**每一步是怎么进化来的（需求 / 疑问 / bug 逐条）** → `docs/sessions/需求与修改流水.md`
+- 想看每次操作记了什么 → `docs/sessions/需求与修改流水.md`
 - 想看**历史怎么一步步长出来的** → `docs/sessions/`（先读 `_复盘.md`，需要细节再翻 `_对话记录.md`）
