@@ -1,9 +1,9 @@
 @echo off
-chcp 65001 >nul
-echo æ­£åœ¨åœæ­¢ 8773 ä¸Šçš„åˆ†æ—¶æœåŠ¡...
+chcp 936 >nul
+echo ÕýÔÚÍ£Ö¹ 8773 ÉÏµÄ·ÖÊ±·þÎñ...
 for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":8773 " ^| findstr LISTENING') do (
   echo   kill PID %%p
   taskkill /PID %%p /F >nul 2>&1
 )
-echo å®Œæˆã€‚
+echo Íê³É¡£
 timeout /t 1 >nul

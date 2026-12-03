@@ -1,30 +1,24 @@
 @echo off
-chcp 65001 >nul
-setlocal enabledelayedexpansion
-echo ==== 绔彛 8773 ====
+chcp 936 >nul
+setlocal
+set ROOT=%~dp0..
+echo ==== 端口 8773 ====
 netstat -ano | findstr ":8773 " | findstr LISTENING
-if errorlevel 1 (
-  echo   鏈洃鍚紙鏈嶅姟娌″惎鍔級
-) else (
-  for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":8773 " ^| findstr LISTENING') do (
-    echo   PID %%p
-  )
-)
+if errorlevel 1 echo   未监听（服务没启动）
+
 echo.
-echo ==== 鐗堟湰 / 鍒嗘敮 ====
-type "%~dp0..\VERSION"
-cd /d "%~dp0.."
+echo ==== 版本 / git ====
+type "%ROOT%\VERSION"
+cd /d "%ROOT%"
 git log --oneline -3 2>nul
 git status --short 2>nul
+
 echo.
-echo ==== 缂撳瓨 ====
-dir /b "%~dp0..\apps\fenshi\cache\fenshi\*.json" 2>nul | find /c ".json"
+echo ==== 缓存文件数 ====
+dir /b "%ROOT%\apps\fenshi\cache\fenshi\*.json" 2>nul | find /c ".json"
+
 echo.
-echo ==== 浠婂ぉ鏃ュ織灏鹃儴 ====
-for /f "tokens=1-3 delims=/- " %%a in ("%date%") do set TODAY=%%a%%b%%c
-if exist "%~dp0..\logs\server_%TODAY%.log" (
-  powershell -NoProfile -Command "Get-Content -Tail 12 -Encoding UTF8 '%~dp0..\logs\server_%TODAY%.log'"
-) else (
-  echo   浠婂ぉ娌℃湁鏃ュ織
-)
+echo ==== 今天日志尾部 ====
+set TODAY=%date:~0,4%%date:~5,2%%date:~8,2%
+python "%ROOT%\scripts\tail_log.py" "%ROOT%\logs\server_%TODAY%.log" 12
 endlocal

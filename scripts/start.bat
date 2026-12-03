@@ -1,24 +1,24 @@
 @echo off
-chcp 65001 >nul
+chcp 936 >nul
 setlocal
 set ROOT=%~dp0..
 cd /d "%ROOT%\apps\fenshi"
 if not exist "%ROOT%\logs" mkdir "%ROOT%\logs"
-for /f "tokens=1-3 delims=/- " %%a in ("%date%") do set TODAY=%%a%%b%%c
-set LOG=%ROOT%\logs\server_%TODAY%.log
+set TODAY=%date:~0,4%%date:~5,2%%date:~8,2%
+set LOG=%ROOT%\logs\server_%TODAY%.log%
 
 echo ============================================
-echo  è¾…åŠ©äº¤æ˜“ç³»ç»Ÿ Â· åˆ†æ—¶å¤ç›˜
-echo  ç›®å½•ï¼š%ROOT%
-echo  æ—¥å¿—ï¼š%LOG%
-echo  åœæ­¢ï¼šCtrl+C æˆ– scripts\stop.bat
+echo  ¸¨Öú½»Ò×ÏµÍ³ ¡¤ ·ÖÊ±¸´ÅÌ
+echo  Ä¿Â¼£º%ROOT%
+echo  ÈÕÖ¾£º%LOG%
+echo  Í£Ö¹£ºCtrl+C »ò scripts\stop.bat
 echo ============================================
 echo.
 
 python -u server.py --port 8773 --log "%LOG%" %*
 if errorlevel 1 (
   echo.
-  echo [å¯åŠ¨å¤±è´¥] æ£€æŸ¥æ˜¯å¦å·²å ç”¨ 8773ï¼šscripts\status.bat
+  echo [Æô¶¯Ê§°Ü] ¼ì²é 8773 ÊÇ·ñ±»Õ¼ÓÃ£ºscripts\status.bat
   pause
 )
 endlocal
