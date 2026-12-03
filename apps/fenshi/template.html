@@ -342,7 +342,7 @@
 
 <script>
 const EMBED = /*__DATA__*/ null;
-const VER = "v2.1.2";   // 版本号，页脚展示；项目级版本见根目录 VERSION / CHANGELOG.md
+const VER = "v2.1.3";   // 版本号，页脚展示；项目级版本见根目录 VERSION / CHANGELOG.md
 
 /* 版式尺寸：全部是"设计稿单位"，fitWidth() 会按窗口实际像素等比换算成 1:1 布局，
    这样字不会因为拉伸而变小、图也不会溢出屏幕。 */
@@ -735,18 +735,18 @@ function render(D) {
 
   /* ---- axis ---- */
   const ax = $("layerAxis"); ax.innerHTML = "";
-  // 左价格轴
+  // 左涨跌幅轴、右股价轴
   for (let i = 0; i <= 4; i++) {
     const y = MT + (MB - MT) * i / 4;
     const price = s.yMax - (s.yMax - s.yMin) * i / 4;
     const pctv = (price - s.pre) / s.pre * 100;
     ax.appendChild(el("text", {
-      x: L - 8, y: y + 3.5, "text-anchor": "end",
+      x: L + PW + 8, y: y + 3.5, "text-anchor": "start",
       fill: Math.abs(pctv) < 1e-6 ? "#8a97a6" : (pctv > 0 ? "#ff7a7c" : "#3fd18a"),
       "font-size": 12, "font-variant-numeric": "tabular-nums", opacity: .9
     })).textContent = price.toFixed(2);
     ax.appendChild(el("text", {
-      x: L + PW + 8, y: y + 3.5, "text-anchor": "start", fill: "#5f6c7d",
+      x: L - 8, y: y + 3.5, "text-anchor": "end", fill: "#5f6c7d",
       "font-size": 11.6, "font-variant-numeric": "tabular-nums"
     })).textContent = (pctv > 0 ? "+" : "") + pctv.toFixed(2) + "%";
   }
@@ -772,9 +772,9 @@ function render(D) {
       x: xOf(i), y: AXY + 3, "text-anchor": anchor, fill: "#5f6c7d", "font-size": 11.6, "letter-spacing": .3
     })).textContent = lab;
   }
-  // 左轴单位
-  ax.appendChild(el("text", { x: L - 8, y: MT - 15, "text-anchor": "end", fill: "#4d5866", "font-size": 10.5 })).textContent = "价格";
-  ax.appendChild(el("text", { x: L + PW + 8, y: MT - 15, "text-anchor": "start", fill: "#4d5866", "font-size": 10.5 })).textContent = "涨跌幅";
+  // 轴标题：左涨跌幅、右股价
+  ax.appendChild(el("text", { x: L - 8, y: MT - 15, "text-anchor": "end", fill: "#4d5866", "font-size": 10.5 })).textContent = "涨跌幅";
+  ax.appendChild(el("text", { x: L + PW + 8, y: MT - 15, "text-anchor": "start", fill: "#4d5866", "font-size": 10.5 })).textContent = "股价";
   ax.appendChild(el("text", {
     x: L + 6, y: Math.max(yOf(s.pre, s) - 6, MT + 13), fill: "#6d7a8a", "font-size": 11.2
   })).textContent = "昨收 " + s.pre.toFixed(2);
