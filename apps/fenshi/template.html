@@ -1359,6 +1359,7 @@ const SR = $("sr");
 let SR_ITEMS = [], SR_IDX = -1, SR_T = null, SR_SEQ = 0;
 
 function srClose() {
+  SR_SEQ++;                 // 让在途请求失效，别关了又被旧结果弹回来
   SR.classList.remove("show");
   SR.innerHTML = "";
   SR_ITEMS = []; SR_IDX = -1;
@@ -1413,8 +1414,7 @@ async function srFetch(kw) {
 function srSearch(kw) {
   const seq = ++SR_SEQ;
   srFetch(kw).then((items) => {
-    if (seq !== SR_SEQ) return;
-    if ($("q").value.trim() !== kw) return;   // 输入已经变了，丢弃旧结果
+    if (seq !== SR_SEQ) return;              // 已有更新的输入，丢弃过期结果
     srPaint(items, kw);
   }).catch((e) => {
     if (seq === SR_SEQ) srPaint([], kw, "搜索失败：" + e.message);
@@ -1423,8 +1423,11 @@ function srSearch(kw) {
 function srPick(i) {
   const it = SR_ITEMS[i];
   if (!it) return;
-  $("q").value = it.code;
+  const q = $("q");
+  q.value = it.code;
   srClose();
+  // 选中框里的代码：接着敲字会直接替换，跟交易软件的键盘精灵一致
+  try { q.focus({ preventScroll: true }); q.select(); } catch (e) {}
   goLoad(it.code, "");
 }
 /* 回车：6 位代码直连；名称则取候选第一条（没有候选就先搜一次） */
@@ -1458,7 +1461,10 @@ $("q").addEventListener("keydown", (e) => {
   }
   if (e.key === "Enter") { e.preventDefault(); submitQ(); }
 });
-$("q").addEventListener("blur", () => setTimeout(srClose, 130));
+$("q").addEventListener("blur", () => {
+  // 键盘精灵可能在 130ms 内又把焦点抢回搜索框；那时下拉刚打开，别误关
+  setTimeout(() => { if (document.activeElement !== $("q")) srClose(); }, 130);
+});
 /* 手动刷新一定绕过缓存，哪怕收盘也想重新拉一次 */
 $("refresh").onclick = async () => {
   const ok = await load(CUR.code, CUR.date || "", { force: true });
@@ -1934,6 +1940,81 @@ window.addEventListener("resize", () => {
     if (DATA) render(DATA);
   }, 150);
 });
+
+/* ---------- 键盘精灵 + 自选快捷键 ----------
+   焦点在页面里（不在输入框）时，直接敲数字/字母就唤起顶部已有的联想下拉；
+   中文输入法启动时把焦点交给搜索框，组成文本照常落进去。
+   Ctrl+Z 把当前打开的股票加进自选；Delete 把自选里选中的股票删掉。 */
+function isEditable(el) {
+  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+}
+function focusQ() {
+  const q = $("q");
+  if (document.activeElement !== q) {
+    try { q.focus({ preventScroll: true }); } catch (e) { q.focus(); }
+  }
+  return q;
+}
+function quickInput(ch) {
+  const q = focusQ();
+  q.value = ch;
+  clearTimeout(SR_T);
+  srSearch(ch);
+}
+function addCurToWatch() {
+  const code = String(CUR.code || "").replace(/\D/g, "").slice(0, 6);
+  if (!/^\d{6}$/.test(code)) { toast("当前没有可加入的股票"); return; }
+  const name = (DATA && DATA.name) || "";
+  const before = WATCH.length;
+  wAdd(code, name);
+  toast(WATCH.length > before
+    ? "已加入自选 " + code + (name ? " " + name : "")
+    : "已在自选里 " + code);
+}
+function delSelWatch() {
+  const li = document.querySelector("#wl li.on[data-code]");
+  const code = li ? li.dataset.code
+                  : String(CUR.code || "").replace(/\D/g, "").slice(0, 6);
+  if (!code) { toast("请先选中一只自选股"); return; }
+  if (!WATCH.some(w => w.code === code)) { toast(code + " 不在自选里"); return; }
+  wDelCode(code);
+  toast("已从自选删除 " + code);
+}
+
+/* capture 阶段：无论焦点在页面哪里，快捷键和「直接打字」都能生效 */
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { srClose(); return; }   // 不拦断，别的监听照常跑
+
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "z" || e.key === "Z")) {
+    e.preventDefault(); e.stopPropagation(); addCurToWatch(); return;
+  }
+  if (e.key === "Delete" || e.key === "Del") {
+    // 正在联想框里打字时，Delete 保留「删字符」的正常语义
+    if (SR.classList.contains("show") && document.activeElement === $("q") && $("q").value.trim()) return;
+    e.preventDefault(); e.stopPropagation(); delSelWatch(); return;
+  }
+  /* ; 切坐标：搜索框常驻焦点后，原来「只在图上 / 悬停」的判定够不着，这里统一兜住 */
+  if (e.key === ";" || e.key === "；" || e.code === "Semicolon") {
+    e.preventDefault(); e.stopPropagation(); cycleScale(); return;
+  }
+  if (isEditable(document.activeElement)) return;   // 已在输入框里，正常输入即可
+  if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+  const ch = e.key;
+  if (ch && ch.length === 1 && /[0-9a-zA-Z]/.test(ch)) {
+    e.preventDefault(); e.stopPropagation(); quickInput(ch);
+  } else if (ch === "Process" || e.keyCode === 229) {
+    focusQ();                                       // 中文输入法启动，把焦点交给搜索框
+  }
+}, true);
+
+/* 让搜索框一直待命：点图 / 点空白 / 点按钮后把焦点还给它，中文才不丢首字。
+   真正需要输入的控件（搜索框、自选输入框、新建/重命名、日期下拉）不抢。 */
+document.addEventListener("mouseup", (e) => {
+  const t = e.target;
+  if (t && t.closest && t.closest("input,textarea,select,.mk,.rn,[contenteditable]")) return;
+  setTimeout(() => { if (!isEditable(document.activeElement)) focusQ(); }, 0);
+});
+setTimeout(focusQ, 0);
 </script>
 </body>
 </html>

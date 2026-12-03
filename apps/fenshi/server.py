@@ -168,7 +168,11 @@ _SEARCH_CACHE: dict[str, tuple[float, list[dict]]] = {}
 
 
 def search_stock(kw: str, n: int = 10) -> list[dict]:
-    """名称 / 拼音首字母 / 代码 → A 股列表。结果缓存 5 分钟。"""
+    """代码前几位 / 名称 / 拼音首字母 → A 股列表。结果缓存 5 分钟。
+
+    纯数字走项目内全市场代码表做「前缀」匹配（交易软件的键盘精灵语义）；
+    东财 suggest 对数字是包含匹配（输 002 会先给 600002），只在不足时补位。
+    """
     key = (kw or "").strip().lower()[:24]
     if not key:
         return []
@@ -176,7 +180,32 @@ def search_stock(kw: str, n: int = 10) -> list[dict]:
     hit = _SEARCH_CACHE.get(key)
     if hit and now - hit[0] < 300:
         return hit[1]
-    items = EM.suggest(key, n)
+
+    items: list[dict] = []
+    if key.isdigit():
+        try:
+            tbl = EM.all_stocks()
+        except Exception:
+            tbl = {}
+        codes = sorted(c for c in tbl if c.startswith(key))
+        items = [{"code": c, "name": tbl[c]} for c in codes[:n]]
+        seen = {it["code"] for it in items}
+        if len(key) < 6 and len(items) < n:
+            try:
+                for it in EM.suggest(key, n):
+                    if it["code"] not in seen:
+                        items.append(it)
+                        seen.add(it["code"])
+                    if len(items) >= n:
+                        break
+            except Exception:
+                pass
+    else:
+        try:
+            items = EM.suggest(key, n)
+        except Exception:
+            items = []
+
     # 空结果不缓存：偶尔一次网络抖动就会把"没找到"钉死 5 分钟
     if items:
         _SEARCH_CACHE[key] = (now, items)

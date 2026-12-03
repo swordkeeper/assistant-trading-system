@@ -180,6 +180,20 @@ class EmSource:
                 break
         return out
 
+    # ---------------- 全市场 A 股代码表（只读本地文件） ---------------- #
+    # 代码↔名称基本不变，由独立的 update_stocks.py 偶尔手动更新一次即可。
+    # 服务进程只读这份文件，不联网、不下载、不预热。
+    STOCK_FILE = BASE / "data" / "stocks.json"
+
+    def all_stocks(self) -> dict[str, str]:
+        """返回 {6 位代码: 名称}；文件不存在/损坏时返回空表（前端退回名称联想）。"""
+        try:
+            j = json.loads(self.STOCK_FILE.read_text(encoding="utf-8"))
+            return {c: n for c, n in (j.get("items") or [])
+                    if isinstance(c, str) and re.fullmatch(r"\d{6}", c)}
+        except Exception:
+            return {}
+
     # ---------------- 当日/近几日分时 ---------------- #
     def trends(self, code: str, ndays: int = 1) -> dict:
         c = normalize_code(code)
