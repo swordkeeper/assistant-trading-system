@@ -646,6 +646,8 @@ function bindScaleKey() {
 
 /* ---------- 大红球（同花顺 Level2 大单）标注 ----------
    走项目内 Skill「获取大红球数据」的临时功能：服务端只放进程内存、不落盘。
+   只在「当日」分时线上显示：切到历史日期，无论开关开不开，都不取数、不画圈、
+   浮窗也不出大单块；切回当日自动恢复。
    前端也按代码缓存一份：
      · 盘中：60 秒内的内存缓存直接复用；到点自动从网上补最新，跟着实时价走；
      · 收盘后 / 历史日期：第一次打开该股票才取一次，之后反复开关、切股切回来
@@ -663,6 +665,10 @@ let BALL_SEQ = 0, ballTimer = null;
 function ballCode(code) {
   return String(code || "").replace(/\D/g, "").slice(0, 6);
 }
+function ballIsToday() {
+  /* 大红球只属于「当日」分时：切换到历史日期时，无论开关开不开，一律不加载、不显示 */
+  return !CUR.date || CUR.date === todayStr();
+}
 function ballLive() {
   if (CUR.date && CUR.date !== todayStr()) return false;
   return marketState().open;
@@ -671,9 +677,10 @@ function paintBallBtn() {
   const b = $("ballBtn"); if (!b) return;
   b.textContent = BALL_ON ? "隐藏大红球" : "显示大红球";
   b.classList.toggle("on", BALL_ON);
+  const hist = ballIsToday() ? "" : "　注：大红球只在当日分时线上显示，历史日期不加载、不显示。";
   b.title = BALL_ON
-    ? "大红球已显示：每分钟只画占优的一方，主买红 / 主卖绿，金额越大圈越大。点击隐藏"
-    : "在分时曲线上标注大单：主买红圈、主卖绿圈，金额越大圈越大。点击显示";
+    ? "大红球已显示：每分钟只画占优的一方，主买红 / 主卖绿，金额越大圈越大。点击隐藏" + hist
+    : "在分时曲线上标注大单：主买红圈、主卖绿圈，金额越大圈越大。点击显示" + hist;
 }
 function paintBallOpts(shown, total) {
   const box = $("ballOpts"); if (!box) return;
@@ -692,25 +699,32 @@ function stopBallTimer() {
   if (ballTimer) clearInterval(ballTimer);
   ballTimer = null;
 }
+/* 清掉大红球：图层、筛选条、浮窗明细一起撤（开关关闭或历史日期时走这里） */
+function clearBalls() {
+  const g = $("layerBall"); if (g) g.innerHTML = "";
+  paintBallOpts(0, 0);
+  const opts = $("ballOpts"); if (opts) opts.classList.toggle("show", BALL_ON && ballIsToday());
+  refreshTip();                 // 鼠标停着不动时，浮窗里的大单块也立刻撤掉
+}
 function setBall(on) {
   BALL_ON = !!on;
   paintBallBtn();
-  const opts = $("ballOpts"); if (opts) opts.classList.toggle("show", BALL_ON);
+  const opts = $("ballOpts"); if (opts) opts.classList.toggle("show", BALL_ON && ballIsToday());
   refreshTip();                 // 鼠标停着不动时，开关也立刻让浮窗增减大单块
   if (!BALL_ON) {
     stopBallTimer();
-    const g = $("layerBall"); if (g) g.innerHTML = "";
-    paintBallOpts(0, 0);
+    clearBalls();
     return;
   }
   startBallTimer();
-  ensureBall(DATA && DATA.code, false);
+  if (ballIsToday()) ensureBall(DATA && DATA.code, false);
+  else clearBalls();            // 历史日期：开关状态保留，但不取数不画圈；切回当日自动恢复
 }
 
 /* 取数：先查内存缓存，命中就直接画，不碰网络 */
 async function ensureBall(code, force) {
   code = ballCode(code);
-  if (!BALL_ON || !/^\d{6}$/.test(code) || !DATA) return;
+  if (!BALL_ON || !ballIsToday() || !/^\d{6}$/.test(code) || !DATA) return;
   const live = ballLive();
   const hit = BO.get(code);
   if (!force && hit) {
@@ -747,8 +761,8 @@ async function ensureBall(code, force) {
 function drawBalls(rec) {
   const g = $("layerBall"); if (!g) return;
   g.innerHTML = "";
-  if (!BALL_ON || !DATA || !S || !rec || !rec.circles || !rec.circles.length) {
-    paintBallOpts(0, rec && rec.circles ? rec.circles.length : 0); return 0;
+  if (!BALL_ON || !ballIsToday() || !DATA || !S || !rec || !rec.circles || !rec.circles.length) {
+    paintBallOpts(0, ballIsToday() && rec && rec.circles ? rec.circles.length : 0); return 0;
   }
   const clip = $("clipRect");
   if (clip) {
@@ -1084,7 +1098,7 @@ const fmtBoAmt = (y) => y >= 1e8 ? (y / 1e8).toFixed(2) + "亿"
   : y >= 1e4 ? (y / 1e4).toFixed(0) + "万" : Math.round(y) + "元";
 
 function ballTipRows(i, t) {
-  if (!BALL_ON || !DATA) return "";
+  if (!BALL_ON || !DATA || !ballIsToday()) return "";
   const rec = BO.get(ballCode(DATA.code));
   const sep = `<div class="sep"></div>`;
   if (!rec) return sep + `<div class="r bi"><i>大红球 · ${t}</i><b style="color:${BO_GY}">载入中…</b></div>`;
@@ -1469,7 +1483,11 @@ function applyData(j, opts) {
   if (changed) clearOverlay();
   CUR = { code: j.code, date: j.date };
   render(j);
-  if (BALL_ON) ensureBall(j.code, false);   // 换股/换日后开着的开关继续给新股票标注
+  if (BALL_ON) {                            // 换股/换日：当日继续标注；历史日期一律清掉不显示
+    if (ballIsToday()) ensureBall(j.code, false);
+    else clearBalls();
+    paintBallBtn();                         // 按钮提示随「当日 / 历史」刷新
+  }
   if ($("wl")) wMark();
   if (!opts.quiet) $("q").value = String(j.code).slice(0, 6);
   // 地址栏跟着走（不重载）：这样按 F5、复制链接都还是当前这只股票。
