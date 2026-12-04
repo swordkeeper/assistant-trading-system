@@ -3,11 +3,11 @@
 本目录是这个应用的**全部代码**，可直接独立运行：
 
 ```bat
-cd /d E:\辅助交易系统\apps\fenshi
+cd /d E:\assistant-trading-system\apps\fenshi
 python server.py --port 8773 --code 002685
 ```
 
-推荐从项目根统一启动（带日志）：`E:\辅助交易系统\scripts\start.bat`。
+推荐从项目根统一启动（带日志）：`E:\assistant-trading-system\scripts\start.bat`。
 
 ## 文件
 
@@ -25,5 +25,5 @@ python server.py --port 8773 --code 002685
 
 ## 文档
 
-项目级文档在 `E:\辅助交易系统\docs\`，先看 `02_系统架构.md` 与 `03_数据源与取数链路.md`。
+项目级文档在 `E:\assistant-trading-system\docs\`，先看 `02_系统架构.md` 与 `03_数据源与取数链路.md`。
 接手/协作约定见根目录 `AGENTS.md`。

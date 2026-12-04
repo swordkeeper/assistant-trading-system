@@ -1,9 +1,9 @@
-# 辅助交易系统
+# assistant-trading-system
 
 本机运行的 **A 股个股分时复盘工具**：只做个股分时、自选股切换、叠加对比和坐标切换。**全部离线运行、不依赖账号、不上传数据**，行情来自公开接口与本机通达信客户端。
 
 > 当前版本 **v2.1.1**（2026-12-03，清理误加模块，恢复为单一个股分时项目）
-> 项目根：`E:\辅助交易系统` ← **以后所有开发、运行、文档都在这里，不再用 WorkBuddy 推荐的临时工作目录**
+> 项目根：`E:\assistant-trading-system` ← **以后所有开发、运行、文档都在这里，不再用 WorkBuddy 推荐的临时工作目录**
 > **范围约束：只保留 `apps/fenshi/`，禁止擅自加入其他项目或模块。**
 
 ---
@@ -12,10 +12,10 @@
 
 ```bat
 :: 启动分时复盘（默认 8773 端口，自动开浏览器）
-E:\辅助交易系统\scripts\start.bat
+E:\assistant-trading-system\scripts\start.bat
 
 :: 或者只启动服务、不弹浏览器
-E:\辅助交易系统\scripts\start.bat --no-open --code 002685
+E:\assistant-trading-system\scripts\start.bat --no-open --code 002685
 ```
 
 打开 <http://127.0.0.1:8773/> 即可。常用快捷键：点一下图区 → `;` 切纵轴三档（铺满 / ±10% / ±20%）。
@@ -23,7 +23,7 @@ E:\辅助交易系统\scripts\start.bat --no-open --code 002685
 命令行等价写法：
 
 ```bat
-cd /d E:\辅助交易系统\apps\fenshi
+cd /d E:\assistant-trading-system\apps\fenshi
 python server.py --port 8773
 ```
 
@@ -77,4 +77,4 @@ python server.py --port 8773
 
 ## 迁移说明
 
-本项目原在 `C:\Users\Administrator\workbuddy\工具制作\tdx_quant`，2026-12-03 整体迁入 `E:\辅助交易系统\apps\fenshi`，原目录保留为只读备份（内附 `MIGRATED.md`），确认无误后可自行删除。
+本项目原在 `C:\Users\Administrator\workbuddy\工具制作\tdx_quant`，2026-12-03 整体迁入 `E:\assistant-trading-system\apps\fenshi`，原目录保留为只读备份（内附 `MIGRATED.md`），确认无误后可自行删除。

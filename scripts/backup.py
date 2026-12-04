@@ -45,7 +45,7 @@ def main(argv=None) -> int:
     stamp = time.strftime("%Y%m%d_%H%M")
     outdir = ROOT / "backups"
     outdir.mkdir(exist_ok=True)
-    out = outdir / f"辅助交易系统_v{ver}_{stamp}{'_full' if a.full else ''}.zip"
+    out = outdir / f"assistant-trading-system_v{ver}_{stamp}{'_full' if a.full else ''}.zip"
 
     files = collect(a.full)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:

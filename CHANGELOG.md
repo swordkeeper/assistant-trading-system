@@ -28,7 +28,7 @@
 > 本版**不改任何功能代码**，只把协作规则与记录体系定版，作为新的起点。
 
 - **单服务**：8773 永远只留 1 个进程；每次改动固定「停掉旧服务 → 改文件 → 启动同一个服务 → 打开页面」，不叠加启动、不换端口。写进 `AGENTS.md` 铁律 7、`docs/05_运维手册.md`、`docs/06_开发规范.md`。
-- **只在项目文件夹内**：所有代码、文档、日志、记录的写入路径一律 `E:\辅助交易系统\…`，不再写到 WorkBuddy 推荐的本地工作目录。
+- **只在项目文件夹内**：所有代码、文档、日志、记录的写入路径一律 `E:\assistant-trading-system\…`，不再写到 WorkBuddy 推荐的本地工作目录。
 - **逐次记录**：新增 `docs/sessions/需求与修改流水.md`，用户每句话（需求 / 修改意见 / bug / **纯提问只答不改**）先记一条再执行或回答；具体改动另写 `*_复盘.md`。规则写进 `AGENTS.md` 铁律 8、DoD、任务表与 `docs/sessions/README.md`。
 - 项目内 `.workbuddy/memory/` 补记 v2.1.5 / v2.1.6 与本次约定；`PROJECT_STATE.md`、两级 CHANGELOG、页面 `VER` 同步到 v2.2.0。
 - 里程碑复盘：`docs/sessions/2026-12-03_协作流程固化_复盘.md`；流水账 `#001`。
@@ -111,7 +111,7 @@
 
 **这是架构里程碑，功能与 v1.4 等价**（页面多显示 v2.0.0）。
 
-- 项目整体迁到 `E:\辅助交易系统`，原 `C:\Users\...\工具制作\tdx_quant` 降级为只读备份。
+- 项目整体迁到 `E:\assistant-trading-system`，原 `C:\Users\...\工具制作\tdx_quant` 降级为只读备份。
 - 目录重构：`apps/` 放应用、`docs/` 放文档、`scripts/` 放运维、`archive/` 放历史归档、`logs/` 放运行日志。
 - 建立三层文档：人读（README + docs）、AI 读（AGENTS.md + PROJECT_STATE.md + 项目级记忆）、历史（docs/sessions）。
 - 新增 7 个脚本：`start / stop / status / health_check / backup / agent_brief / session_log`。

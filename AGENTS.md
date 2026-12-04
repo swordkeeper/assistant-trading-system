@@ -1,27 +1,27 @@
 # AGENTS.md · 给接手的 AI 读的第一份文件
 
-你是接手「辅助交易系统」的 AI。用户可能是新开一个 WorkBuddy 任务、换个电脑、或隔了很久回来。
+你是接手「assistant-trading-system」的 AI。用户可能是新开一个 WorkBuddy 任务、换个电脑、或隔了很久回来。
 **读完这份文件（约 3 分钟）你应该已经知道：项目在哪、怎么跑、改哪里、什么不能碰、怎么算做完。**
 
 ---
 
 ## 0. 铁律（先看这八条）
 
-1. **项目根就是 `E:\辅助交易系统`**。不要再用 `C:\Users\...\workbuddy\工具制作\...` 那个旧目录，它只是备份。
+1. **项目根就是 `E:\assistant-trading-system`**。不要再用 `C:\Users\...\workbuddy\工具制作\...` 那个旧目录，它只是备份。
 2. **项目范围只限「个股分时 + 叠加对比」**：唯一应用是 `apps/fenshi/`。禁止擅自新增大盘盘面、涨停复盘、竞价采集、其他交易工具或门户；用户明确要求时才可讨论扩展。
 3. **不要凭记忆改代码**：先读 `PROJECT_STATE.md` → `docs/02_系统架构.md` → 最近一篇 `docs/sessions/*_复盘.md`。
 4. **改 `template.html` 必须重启服务**才生效（模板只在进程启动时读一次）。
 5. **不要动这些**：`apps/fenshi/cache/`（历史行情缓存，删了要重新联网抓）、`archive/`（历史归档）、`docs/sessions/raw/`（原始对话，只追加不修改）。
 6. **没验证不算完成**：改完必须跑 `python scripts/health_check.py`，涉及页面的改动还要用 headless Chrome 真点一遍（见 `docs/06_开发规范.md` 的验证清单）。
 7. **后台服务只开一个**：8773 永远只保留 **1 个**进程。每次改动的固定顺序是 **停掉旧服务 → 改文件 → 启动同一个服务 → 打开页面**；不要叠加启动多个后台服务/任务，也不要换端口。模板只在启动时读一次，所以必须重启，但重启的是「同一个」服务，不是另开一个。
-8. **每次操作都记一笔**：在 `docs/sessions/需求与修改流水.md` 追加一小段「日期 + 做了什么」就行，别搞编号、模板、一堆文档。**所有内容、中间文件、运行都只在 `E:\辅助交易系统` 内**，不要写到 WorkBuddy 本地目录。
+8. **每次操作都记一笔**：在 `docs/sessions/需求与修改流水.md` 追加一小段「日期 + 做了什么」就行，别搞编号、模板、一堆文档。**所有内容、中间文件、运行都只在 `E:\assistant-trading-system` 内**，不要写到 WorkBuddy 本地目录。
 
 ---
 
 ## 1. 一分钟对齐当前状态
 
 ```bat
-cd /d E:\辅助交易系统
+cd /d E:\assistant-trading-system
 type PROJECT_STATE.md          :: 版本、端口、正在做什么、待办
 git log --oneline -8           :: 最近改了什么
 git status                     :: 有没有未提交的改动
@@ -52,14 +52,14 @@ python scripts\agent_brief.py
 
 ```bat
 :: 启动（默认开浏览器）
-E:\辅助交易系统\scripts\start.bat
+E:\assistant-trading-system\scripts\start.bat
 
 :: 只启服务、指定股票
-E:\辅助交易系统\scripts\start.bat --no-open --code 002685
+E:\assistant-trading-system\scripts\start.bat --no-open --code 002685
 
 :: 停止 / 状态 / 自检
-E:\辅助交易系统\scripts\stop.bat
-E:\辅助交易系统\scripts\status.bat
+E:\assistant-trading-system\scripts\stop.bat
+E:\assistant-trading-system\scripts\status.bat
 python scripts\health_check.py
 ```
 
@@ -125,7 +125,7 @@ python scripts\health_check.py
 - ❌ 在盘中把缓存 TTL 从 10 秒改大 —— 价格会假。
 - ❌ 擅自把其他项目、工具、页面或数据模块塞进本仓库；尤其不要再加入大盘盘面、涨停复盘、竞价采集或统一门户。
 - ❌ **同时留着多个 8773 服务**，或改动后不关旧的又启新的。
-- ❌ **把项目文件 / 需求记录写到 `E:\辅助交易系统` 之外**（包括 WorkBuddy 推荐的本地工作目录）。
+- ❌ **把项目文件 / 需求记录写到 `E:\assistant-trading-system` 之外**（包括 WorkBuddy 推荐的本地工作目录）。
 
 ---
 

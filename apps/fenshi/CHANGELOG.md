@@ -1,9 +1,9 @@
 # 分时复盘工具 · 版本记录
 
-> 位置：`E:\辅助交易系统\apps\fenshi\`（2026-12-03 由 `C:\...\工具制作\tdx_quant` 迁入）
-> 启动：`E:\辅助交易系统\scripts\start.bat`，或 `python server.py --port 8773`
-> 历史归档：`E:\辅助交易系统\archive\分时复盘_v1.0_20261202.zip`
-> 项目级文档：`E:\辅助交易系统\docs\`（架构 / 数据源 / 运维 / 规范 / 会话复盘）
+> 位置：`E:\assistant-trading-system\apps\fenshi\`（2026-12-03 由 `C:\...\工具制作\tdx_quant` 迁入）
+> 启动：`E:\assistant-trading-system\scripts\start.bat`，或 `python server.py --port 8773`
+> 历史归档：`E:\assistant-trading-system\archive\分时复盘_v1.0_20261202.zip`
+> 项目级文档：`E:\assistant-trading-system\docs\`（架构 / 数据源 / 运维 / 规范 / 会话复盘）
 
 ---
 
@@ -171,8 +171,8 @@
 
 ## v2.0.0 — 2026-12-03 · 迁入 E 盘（功能等价 v1.4）
 
-- 代码整体迁到 `E:\辅助交易系统\apps\fenshi`，`server.py` 改用 `Path(__file__)` 定位（无绝对路径，可任意搬）。
+- 代码整体迁到 `E:\assistant-trading-system\apps\fenshi`，`server.py` 改用 `Path(__file__)` 定位（无绝对路径，可任意搬）。
 - 页面版本号改为跟随项目版本 `v2.0.0`。
 - `server.py` 新增 `--code`（启动直达指定股票）与 `--log`（同时写运行日志）。
 - 功能与 v1.4 完全一致：主图 / 自选股 / 秒开 / 搜索 / 叠加 / 坐标三档 / 三源兜底 / 自动刷新 / 历史复盘。
-- 详见项目级 `E:\辅助交易系统\CHANGELOG.md` 与 `docs\sessions\2026-12-02_分时复盘工具_复盘.md`。
+- 详见项目级 `E:\assistant-trading-system\CHANGELOG.md` 与 `docs\sessions\2026-12-02_分时复盘工具_复盘.md`。

@@ -62,4 +62,4 @@ python scripts\session_log.py "<jsonl 路径>" -o "docs\sessions\<日期>_<主�
 
 - 每次操作在 `需求与修改流水.md` 追加一小段即可，别搞编号、模板、多份文档；只追加，不改历史。
 - 复盘只追加不改历史；原始 jsonl 不提交 git，转出的 md 提交。
-- **所有记录、中间文件、运行都只在 `E:\辅助交易系统` 内**，不写到 WorkBuddy 本地目录。
+- **所有记录、中间文件、运行都只在 `E:\assistant-trading-system` 内**，不写到 WorkBuddy 本地目录。

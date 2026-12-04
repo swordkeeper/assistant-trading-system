@@ -1,28 +1,28 @@
-# 辅助交易系统 · 项目记忆
+# assistant-trading-system · 项目记忆
 
 > 这份文件会随工作区自动注入到会话里，只放「必须记住的」。
 > 完整说明看 `AGENTS.md`；当前状态看 `PROJECT_STATE.md`；操作记录看 `docs/sessions/需求与修改流水.md`。
 
 ## 项目根与范围
 
-**`E:\辅助交易系统`** —— 用户 2026-12-03 明确要求：以后所有操作都在这里，不再用 WorkBuddy 推荐的本地工作目录。
+**`E:\assistant-trading-system`** —— 用户 2026-12-03 明确要求：以后所有操作都在这里，不再用 WorkBuddy 推荐的本地工作目录。
 
 **范围铁律：只保留「个股分时 + 叠加对比」，唯一应用是 `apps/fenshi/`，唯一端口是 8773。禁止擅自新增其他项目、模块或页面。**
 
 ## 协作约定（用户 2026-12-03 要求）
 
 - **后台服务只开一个**：8773 只留 1 个进程；改动顺序「停旧 → 改 → 启同一个 → 打开页面」。
-- **一切都在项目内**：代码、文档、日志、中间文件、记录、运行一律 `E:\辅助交易系统\…`，不写到 WorkBuddy 本地目录。
+- **一切都在项目内**：代码、文档、日志、中间文件、记录、运行一律 `E:\assistant-trading-system\…`，不写到 WorkBuddy 本地目录。
 - **每次操作记一笔**：在 `docs/sessions/需求与修改流水.md` 追加一小段「日期 + 做了什么」即可，别搞编号、模板、一堆文档。
 
 ## 怎么跑
 
 ```bat
-E:\辅助交易系统\scripts\start.bat          :: 个股分时 8773，开浏览器
-E:\辅助交易系统\scripts\stop.bat           :: 停止 8773
-E:\辅助交易系统\scripts\status.bat
-python E:\辅助交易系统\scripts\health_check.py
-python E:\辅助交易系统\scripts\agent_brief.py   :: 交接简报
+E:\assistant-trading-system\scripts\start.bat          :: 个股分时 8773，开浏览器
+E:\assistant-trading-system\scripts\stop.bat           :: 停止 8773
+E:\assistant-trading-system\scripts\status.bat
+python E:\assistant-trading-system\scripts\health_check.py
+python E:\assistant-trading-system\scripts\agent_brief.py   :: 交接简报
 ```
 
 页面：`http://127.0.0.1:8773/`。

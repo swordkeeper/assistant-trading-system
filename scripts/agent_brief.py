@@ -41,7 +41,7 @@ def main() -> int:
     ver = (ROOT / "VERSION").read_text(encoding="utf-8").strip() if (ROOT / "VERSION").exists() else "?"
 
     print("=" * 60)
-    print(f" 辅助交易系统 · 交接简报    v{ver}")
+    print(f" assistant-trading-system · 交接简报    v{ver}")
     print(f" 根目录：{ROOT}")
     print("=" * 60)
 

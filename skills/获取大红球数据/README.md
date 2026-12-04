@@ -1,6 +1,6 @@
 # 获取大红球数据
 
-项目 `E:\辅助交易系统` 内的数据采集 Skill。名称固定为「获取大红球数据」。
+项目 `E:\assistant-trading-system` 内的数据采集 Skill。名称固定为「获取大红球数据」。
 
 ## 两个功能
 
@@ -13,16 +13,16 @@
 
 ```bash
 REM 手动触发定点全量抓取（收盘后）
-"E:\辅助交易系统\skills\获取大红球数据\运行定点抓取.bat"
+"E:\assistant-trading-system\skills\获取大红球数据\运行定点抓取.bat"
 
 REM 或者命令行
-python "E:\辅助交易系统\skills\获取大红球数据\scripts\bigorder.py" scheduled
+python "E:\assistant-trading-system\skills\获取大红球数据\scripts\bigorder.py" scheduled
 
 REM 盘中临时取数（只内存）
-python "E:\辅助交易系统\skills\获取大红球数据\scripts\bigorder.py" temp 600722 002771
+python "E:\assistant-trading-system\skills\获取大红球数据\scripts\bigorder.py" temp 600722 002771
 
 REM 查看归档状态
-python "E:\辅助交易系统\skills\获取大红球数据\scripts\bigorder.py" status
+python "E:\assistant-trading-system\skills\获取大红球数据\scripts\bigorder.py" status
 ```
 
 ## 去重逻辑
@@ -41,7 +41,7 @@ python "E:\辅助交易系统\skills\获取大红球数据\scripts\bigorder.py" 
 ## 目录结构
 
 ```
-E:\辅助交易系统\
+E:\assistant-trading-system\
 ├─ data\大单数据\
 │  ├─ README.md
 │  └─ 2026-12-04\           ← 按日期分

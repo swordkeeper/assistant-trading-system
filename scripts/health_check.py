@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""辅助交易系统 · 自检
+"""assistant-trading-system · 自检
 
 用法：
   python scripts/health_check.py            # 全量（含联网探测，10~40s）
@@ -54,7 +54,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
 
     print("=" * 56)
-    print(" 辅助交易系统 · 自检    root=%s" % ROOT)
+    print(" assistant-trading-system · 自检    root=%s" % ROOT)
     print("=" * 56)
 
     # 1. 目录与版本

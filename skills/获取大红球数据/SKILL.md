@@ -21,16 +21,16 @@ version: 1.0.0
 
 | 用途 | 路径 |
 |---|---|
-| 项目根 | `E:\辅助交易系统` |
-| 核心脚本 | `E:\辅助交易系统\skills\获取大红球数据\scripts\bigorder.py` |
-| 归档目录 | `E:\辅助交易系统\data\大单数据\<YYYY-MM-DD>\` |
-| 股票池 | `E:\辅助交易系统\apps\fenshi\data\stocks.json`（只读；原始 5933 只，过滤退市/PT 后实际抓取约 5773 只） |
+| 项目根 | `E:\assistant-trading-system` |
+| 核心脚本 | `E:\assistant-trading-system\skills\获取大红球数据\scripts\bigorder.py` |
+| 归档目录 | `E:\assistant-trading-system\data\大单数据\<YYYY-MM-DD>\` |
+| 股票池 | `E:\assistant-trading-system\apps\fenshi\data\stocks.json`（只读；原始 5933 只，过滤退市/PT 后实际抓取约 5773 只） |
 | 数据源 | `https://vaserviece.10jqka.com.cn/Level2/index.php?op=mainMonitorDetail&stockcode=<6位代码>` |
 
 ## 功能一：定点功能（收盘后 / 手动）
 
 ```bash
-python "E:\辅助交易系统\skills\获取大红球数据\scripts\bigorder.py" scheduled
+python "E:\assistant-trading-system\skills\获取大红球数据\scripts\bigorder.py" scheduled
 ```
 
 - 默认抓今天全部 A 股；`--date YYYY-MM-DD` 指定日期（接口只给当天，历史日期会跳过）。
@@ -43,7 +43,7 @@ python "E:\辅助交易系统\skills\获取大红球数据\scripts\bigorder.py" 
 命令行（输出 JSON 到 stdout，不落盘）：
 
 ```bash
-python "E:\辅助交易系统\skills\获取大红球数据\scripts\bigorder.py" temp 600722 002771
+python "E:\assistant-trading-system\skills\获取大红球数据\scripts\bigorder.py" temp 600722 002771
 ```
 
 被其它模块调用（推荐，数据留在调用方进程内存）：
@@ -51,7 +51,7 @@ python "E:\辅助交易系统\skills\获取大红球数据\scripts\bigorder.py" 
 ```python
 import importlib.util
 spec = importlib.util.spec_from_file_location(
-    "bigorder", r"E:\辅助交易系统\skills\获取大红球数据\scripts\bigorder.py")
+    "bigorder", r"E:\assistant-trading-system\skills\获取大红球数据\scripts\bigorder.py")
 bo = importlib.util.module_from_spec(spec); spec.loader.exec_module(bo)
 
 data = bo.fetch_temp(["600722", "002771"])   # dict: code -> 原始解析结果，不写文件
