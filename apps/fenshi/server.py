@@ -93,6 +93,107 @@ def market_open(now=None) -> bool:
     return phase_of(now) in ("am", "pm")
 
 
+# ---------- 大红球（同花顺 Level2 大单）临时取数 ----------
+# 通过项目内 Skill「获取大红球数据」的临时功能取数：数据只放进程内存，绝不落盘。
+#   · 盘中 TTL 45 秒 —— 价格实时变动，允许刷新；
+#   · 收盘后 TTL 6 小时 —— 数据已定格，同一只票反复开关/切回来直接复用内存，省带宽、不卡顿。
+_BIGORDER_PY = BASE.parents[1] / "skills" / "获取大红球数据" / "scripts" / "bigorder.py"
+_BO_MOD = None
+
+
+def _bo_module():
+    global _BO_MOD
+    if _BO_MOD is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("bigorder_skill", str(_BIGORDER_PY))
+        if spec is None or spec.loader is None:
+            raise RuntimeError("找不到 Skill 脚本：" + str(_BIGORDER_PY))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _BO_MOD = mod
+    return _BO_MOD
+
+
+def minute_index(hms: str):
+    """'HH:MM:SS' → 分时图分钟索引 0..240（09:30=0，11:30=120，13:01=121，15:00=240）。"""
+    try:
+        h, m = int(str(hms)[:2]), int(str(hms)[3:5])
+    except (ValueError, TypeError):
+        return None
+    t = h * 60 + m
+    if t < 9 * 60 + 30:
+        return None
+    if t <= 11 * 60 + 30:
+        return t - (9 * 60 + 30)
+    if t < 13 * 60:
+        return 120
+    return max(0, min(240, 121 + (t - (13 * 60 + 1))))
+
+
+def bigorder_minutes(data: dict) -> list[dict]:
+    """按分钟整理大单摘要，供页面十字光标浮窗展示。
+
+    每分钟给出主买/主卖合计与笔数，外加金额最大的 4 笔逐笔明细；
+    逐笔只保留紧凑字段，避免一次请求把整天的明细全搬到前端。
+    """
+    groups: dict[int, list[dict]] = {}
+    for row in data.get("list") or []:
+        side = str(row.get("tradetype") or "")
+        if side not in ("1", "2"):
+            continue
+        i = minute_index(str(row.get("ctime") or ""))
+        if i is None:
+            continue
+        try:
+            amt = float(row.get("money") or 0)
+        except (TypeError, ValueError):
+            continue
+        if amt <= 0:
+            continue
+        t = str(row.get("ctime") or "")
+        groups.setdefault(i, []).append({
+            "t": t[:8],
+            "sd": int(side),
+            "nt": str(row.get("nature") or "").replace("主力", "") or "—",
+            "a": round(amt),
+            "v": str(row.get("volume") or ""),
+            "p": str(row.get("avgprice") or ""),
+        })
+    out = []
+    for i in sorted(groups):
+        items = sorted(groups[i], key=lambda x: -x["a"])
+        bn = sum(1 for x in items if x["sd"] == 1)
+        out.append({
+            "i": i,
+            "t": items[0]["t"][:5],
+            "b": sum(x["a"] for x in items if x["sd"] == 1),
+            "s": sum(x["a"] for x in items if x["sd"] == 2),
+            "bn": bn, "sn": len(items) - bn,
+            "items": items[:4], "more": max(0, len(items) - 4),
+        })
+    return out
+
+
+def bigorder_circles(data: dict) -> list[dict]:
+    """每分钟只出一个圈：主买>主卖 → 红圈，主卖>主买 → 绿圈，相等则不出圈。
+
+    圈金额取胜出方向的合计（与浮窗里的数字严格一致），n 为该方向笔数；
+    前端只需要 i / side / amount / n，不传逐笔明细，减少带宽。
+    """
+    out = []
+    for m in bigorder_minutes(data):
+        w = 1 if m["b"] > m["s"] else (2 if m["s"] > m["b"] else 0)
+        if not w:
+            continue
+        out.append({
+            "i": m["i"],
+            "side": w,
+            "amount": m["b"] if w == 1 else m["s"],
+            "n": m["bn"] if w == 1 else m["sn"],
+        })
+    return out
+
+
 def _fs_key(code: str, day: str, pick: str) -> tuple[str, str, str]:
     return (str(code)[:6] or str(code),
             day or time.strftime("%Y%m%d"),
@@ -430,6 +531,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": str(e)}, 502)
             except Exception as e:  # noqa: BLE001
                 return self._json({"error": "取数异常：%r" % (e,)}, 500)
+
+        if u.path == "/api/bigorder":
+            # 走 Skill「获取大红球数据」的临时功能：只放内存、不落盘，盘中可刷新。
+            code = re.sub(r"\D", "", (qs.get("code") or [""])[0])[:6]
+            if not code:
+                return self._json({"error": "缺少 6 位股票代码"}, 400)
+            force = (qs.get("force") or ["0"])[0] in ("1", "true", "yes")
+            try:
+                bo = _bo_module()
+                ttl = 45.0 if market_open() else 6 * 3600
+                raw = bo.fetch_temp([code], ttl=ttl, force=force)
+                d = raw.get(code) or {}
+                if d.get("error"):
+                    return self._json({"error": str(d["error"])}, 502)
+                return self._json({
+                    "code": code,
+                    "source": "10jqka",
+                    "count": len(d.get("list") or []),
+                    "circles": bigorder_circles(d),
+                    "minutes": bigorder_minutes(d),
+                    "market_open": market_open(),
+                    "fetched_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                })
+            except Exception as e:  # noqa: BLE001
+                return self._json({"error": "大红球取数失败：%r" % (e,)}, 502)
 
         if u.path == "/api/quotes":
             # 自选股侧栏用：一次拿一批代码的名称 + 最新价（盘中/收盘都适用）

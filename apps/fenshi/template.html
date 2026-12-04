@@ -152,6 +152,18 @@
   .chartbox:focus{outline:none}
   .chartbox:focus-visible{box-shadow:inset 0 0 0 1px rgba(76,154,255,.45)}
   .btn.on{color:#0b1017;background:var(--accent);border-color:var(--accent);font-weight:600}
+  /* 大红球筛选条：只在「显示」状态出现，方向组与金额组可并行生效 */
+  .ballopts{display:none;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 11px}
+  .ballopts.show{display:flex}
+  .ballopts .lb{font-size:11px;color:#7d8b9c;letter-spacing:.5px;margin:0 2px}
+  .ballopts .vsep{width:1px;height:17px;background:rgba(255,255,255,.16);margin:0 5px}
+  .ballopts .bo{height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--line);
+    background:var(--card);color:var(--tx2);font-size:11.5px;cursor:pointer;font-family:inherit;transition:.14s}
+  .ballopts .bo:hover{color:var(--tx);border-color:var(--line2)}
+  .ballopts .bo.on{color:#0b1017;background:var(--accent);border-color:var(--accent);font-weight:600}
+  .ballopts .bo.buy.on{background:#ff4d4f;border-color:#ff4d4f;color:#fff}
+  .ballopts .bo.sell.on{background:#23c26e;border-color:#23c26e;color:#062612}
+  .ballopts .cnt{margin-left:auto;font-size:11.5px;color:#8a97a6;font-variant-numeric:tabular-nums}
   /* 自动已开启但当前非交易时段：保留开启状态，用暖色表示"待机不取数" */
   .btn.on.wait{color:var(--avg);background:rgba(255,180,84,.10);border-color:rgba(255,180,84,.45)}
   .atz{font-size:10px;letter-spacing:0;opacity:.8;margin-left:1px}
@@ -204,6 +216,11 @@
     text-overflow:ellipsis}
   .tip .r.ov .sw{width:13px;height:0;border-top:2px dashed #9aa8bd;flex:0 0 auto}
   .tip .sep{height:1px;background:rgba(255,255,255,.09);margin:5px 0 4px}
+  /* 十字光标浮窗里的大红球明细 */
+  .tip .bohd{font-size:11px;color:#ffb454;letter-spacing:.4px;margin-bottom:2px}
+  .tip .r.bi{font-size:11.5px;line-height:1.55;margin-top:1px}
+  .tip .r.bi i{color:#9aa8bd;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tip .r.bi b{font-weight:500}
   .toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(8px);opacity:0;
     background:rgba(16,24,35,.96);border:1px solid rgba(255,255,255,.15);border-radius:9px;
     padding:8px 14px;font-size:12.5px;color:#dfe7f1;z-index:99;pointer-events:none;transition:.18s}
@@ -273,7 +290,25 @@
       <button class="btn" id="scaleBtn" title="切换纵轴坐标（快捷键 ;）">坐标</button>
       <button class="btn" id="refresh" title="重新取数">刷新</button>
       <button class="btn" id="autoBtn" title="盘中每 30 秒自动刷新">自动 <span class="dot off" id="autoDot"></span><span class="atz" id="autoTxt"></span></button>
+      <button class="btn" id="ballBtn" title="在分时曲线上标注大单：主买红圈、主卖绿圈，金额越大圈越大">显示大红球</button>
     </div>
+  </div>
+
+  <div class="ballopts" id="ballOpts" title="方向筛选与金额门槛可同时生效">
+    <span class="lb">显示</span>
+    <button class="bo on" data-side="0">全部</button>
+    <button class="bo buy" data-side="1">仅主买</button>
+    <button class="bo sell" data-side="2">仅主卖</button>
+    <span class="vsep"></span>
+    <span class="lb">金额 ≥</span>
+    <button class="bo on" data-min="0">全部</button>
+    <button class="bo" data-min="500000">50万</button>
+    <button class="bo" data-min="1000000">100万</button>
+    <button class="bo" data-min="2000000">200万</button>
+    <button class="bo" data-min="5000000">500万</button>
+    <button class="bo" data-min="10000000">1000万</button>
+    <button class="bo" data-min="20000000">2000万</button>
+    <span class="cnt" id="ballCnt"></span>
   </div>
 
   <div class="hero">
@@ -320,6 +355,7 @@
         <g id="layerGrid"></g>
         <g id="layerMain"></g>
         <g id="layerOvl" clip-path="url(#clipPlot)"></g>
+        <g id="layerBall" clip-path="url(#clipPlot)"></g>
         <g id="layerVol"></g>
         <g id="layerAxis"></g>
         <g id="layerCross" style="pointer-events:none">
@@ -608,6 +644,149 @@ function bindScaleKey() {
   });
 }
 
+/* ---------- 大红球（同花顺 Level2 大单）标注 ----------
+   走项目内 Skill「获取大红球数据」的临时功能：服务端只放进程内存、不落盘。
+   前端也按代码缓存一份：
+     · 盘中：60 秒内的内存缓存直接复用；到点自动从网上补最新，跟着实时价走；
+     · 收盘后 / 历史日期：第一次打开该股票才取一次，之后反复开关、切股切回来
+       都直接用内存里那份，一个请求都不再发（省带宽、不卡顿）。
+   圈：同一分钟 + 同方向合并成一个实心圆，圆心落在该分钟分时线上，
+       主买红 / 主卖绿，面积 ∝ 金额（半径 6~30）。 */
+let BALL_ON = false;
+let BALL_SIDE = 0;             // 0=全部 1=仅主买 2=仅主卖
+let BALL_MIN = 0;              // 金额门槛（元），0=全部；与方向筛选并行生效
+const BO = new Map();          // code -> { at, circles, count, live }
+const BO_RUN = new Map();      // 同一只正在取数时复用同一个 Promise
+const BO_LIVE_TTL = 60000;
+let BALL_SEQ = 0, ballTimer = null;
+
+function ballCode(code) {
+  return String(code || "").replace(/\D/g, "").slice(0, 6);
+}
+function ballLive() {
+  if (CUR.date && CUR.date !== todayStr()) return false;
+  return marketState().open;
+}
+function paintBallBtn() {
+  const b = $("ballBtn"); if (!b) return;
+  b.textContent = BALL_ON ? "隐藏大红球" : "显示大红球";
+  b.classList.toggle("on", BALL_ON);
+  b.title = BALL_ON
+    ? "大红球已显示：每分钟只画占优的一方，主买红 / 主卖绿，金额越大圈越大。点击隐藏"
+    : "在分时曲线上标注大单：主买红圈、主卖绿圈，金额越大圈越大。点击显示";
+}
+function paintBallOpts(shown, total) {
+  const box = $("ballOpts"); if (!box) return;
+  box.querySelectorAll("[data-side]").forEach(b => b.classList.toggle("on", +b.dataset.side === BALL_SIDE));
+  box.querySelectorAll("[data-min]").forEach(b => b.classList.toggle("on", +b.dataset.min === BALL_MIN));
+  const c = $("ballCnt");
+  if (c) c.textContent = total ? "显示 " + shown + " / " + total + " 个圈" : "—";
+}
+function startBallTimer() {
+  if (ballTimer) return;
+  ballTimer = setInterval(() => {
+    if (BALL_ON && ballLive() && DATA) ensureBall(DATA.code, false);
+  }, 30000);
+}
+function stopBallTimer() {
+  if (ballTimer) clearInterval(ballTimer);
+  ballTimer = null;
+}
+function setBall(on) {
+  BALL_ON = !!on;
+  paintBallBtn();
+  const opts = $("ballOpts"); if (opts) opts.classList.toggle("show", BALL_ON);
+  refreshTip();                 // 鼠标停着不动时，开关也立刻让浮窗增减大单块
+  if (!BALL_ON) {
+    stopBallTimer();
+    const g = $("layerBall"); if (g) g.innerHTML = "";
+    paintBallOpts(0, 0);
+    return;
+  }
+  startBallTimer();
+  ensureBall(DATA && DATA.code, false);
+}
+
+/* 取数：先查内存缓存，命中就直接画，不碰网络 */
+async function ensureBall(code, force) {
+  code = ballCode(code);
+  if (!BALL_ON || !/^\d{6}$/.test(code) || !DATA) return;
+  const live = ballLive();
+  const hit = BO.get(code);
+  if (!force && hit) {
+    if (!live || Date.now() - hit.at < BO_LIVE_TTL) { drawBalls(hit); return; }
+  }
+  const seq = ++BALL_SEQ;
+  let p = force ? null : BO_RUN.get(code);
+  if (!p) {
+    p = fetchJSON("/api/bigorder?code=" + code + (force ? "&force=1" : ""), 20000);
+    BO_RUN.set(code, p);
+    p.then(() => null, () => null).then(() => { if (BO_RUN.get(code) === p) BO_RUN.delete(code); });
+  }
+  try {
+    const j = await p;
+    if (seq !== BALL_SEQ || !BALL_ON) return;              // 已关闭或已被后来的请求接管
+    if (ballCode(DATA.code) !== code) return;              // 已经切到别的股票
+    const rec = { at: Date.now(), circles: j.circles || [], count: j.count || 0, live: !!j.market_open,
+                  byI: new Map((j.minutes || []).map(m => [m.i, m])) };
+    BO.set(code, rec);
+    const shown = drawBalls(rec);
+    refreshTip();                             // 数据回来了，鼠标没动也补出大单明细
+    const b = $("ballBtn");
+    if (b) b.title = "大红球：" + rec.count + " 笔大单 / 当前显示 " + shown + " 个圈（共 "
+      + rec.circles.length + " 分钟有单）"
+      + (live ? "（盘中每 60 秒刷新）" : "（已收盘，内存缓存复用）") + "　点击隐藏";
+  } catch (e) {
+    if (seq !== BALL_SEQ) return;
+    toast("大红球取数失败：" + e.message);
+  }
+}
+
+/* 画圈：每分钟只有一个（服务端已按占优方向合并），半透明；
+   方向筛选与金额门槛并行生效；半径始终按全体最大金额归一，过滤不改变圈大小。 */
+function drawBalls(rec) {
+  const g = $("layerBall"); if (!g) return;
+  g.innerHTML = "";
+  if (!BALL_ON || !DATA || !S || !rec || !rec.circles || !rec.circles.length) {
+    paintBallOpts(0, rec && rec.circles ? rec.circles.length : 0); return 0;
+  }
+  const clip = $("clipRect");
+  if (clip) {
+    clip.setAttribute("x", L); clip.setAttribute("y", MT);
+    clip.setAttribute("width", Math.max(0, PW)); clip.setAttribute("height", Math.max(0, MB - MT));
+  }
+  const byI = new Map();
+  for (const p of (DATA.points || [])) byI.set(p.i, p.p);
+  const priceAt = (i) => {
+    if (byI.has(i)) return byI.get(i);
+    for (let d = 1; d <= 3; d++) {
+      if (byI.has(i - d)) return byI.get(i - d);
+      if (byI.has(i + d)) return byI.get(i + d);
+    }
+    return null;
+  };
+  let max = 1;
+  for (const c of rec.circles) if (c.amount > max) max = c.amount;
+  let shown = 0;
+  for (const c of rec.circles) {
+    if (BALL_SIDE && c.side !== BALL_SIDE) continue;
+    if (BALL_MIN && c.amount < BALL_MIN) continue;
+    const price = priceAt(c.i);
+    if (!(price > 0)) continue;
+    const r = 6 + 24 * Math.sqrt(Math.min(1, c.amount / max));
+    const y = Math.max(MT, Math.min(MB, yOf(price, S)));
+    g.appendChild(el("circle", {
+      cx: xOf(c.i).toFixed(2), cy: y.toFixed(2), r: r.toFixed(2),
+      fill: c.side === 1 ? "#ff4d4f" : "#23c26e",
+      "fill-opacity": .5, stroke: "#0b1017", "stroke-opacity": .55, "stroke-width": 1.1,
+      "pointer-events": "none"
+    }));
+    shown++;
+  }
+  paintBallOpts(shown, rec.circles.length);
+  return shown;
+}
+
 function render(D) {
   DATA = D;
   // 旧存档 "limit" 只迁移一次：按该股实际限制选 ±10% 或 ±20%
@@ -847,6 +1026,7 @@ function render(D) {
   drawOverlays();   // 坐标系刚更新过，叠加线要按新的 S 重画
   paintChips();
   paintScaleBtn();
+  drawBalls(BO.get(ballCode(D.code)));   // 大红球跟着新坐标系重画
 }
 
 /* ---------- 叠加对比 ----------
@@ -892,6 +1072,71 @@ function ovlTipRows(i) {
       + `<b style="color:${col}">${fmtPct(v)}</b></div>`;
   }
   return any ? `<div class="sep"></div>` + out : "";
+}
+
+/* ---------- 浮窗里的大红球明细 ----------
+   只有「显示大红球」开着才出现：该分钟主买/主卖合计与笔数、净额、
+   金额最大的几笔逐笔。数据全来自 BO 内存缓存（/api/bigorder 的 minutes），
+   光标移动时不再发任何请求。 */
+let LAST_TIP = null;
+const BO_UP = "#ff8b8d", BO_DN = "#4bd58f", BO_GY = "#8a97a6";
+const fmtBoAmt = (y) => y >= 1e8 ? (y / 1e8).toFixed(2) + "亿"
+  : y >= 1e4 ? (y / 1e4).toFixed(0) + "万" : Math.round(y) + "元";
+
+function ballTipRows(i, t) {
+  if (!BALL_ON || !DATA) return "";
+  const rec = BO.get(ballCode(DATA.code));
+  const sep = `<div class="sep"></div>`;
+  if (!rec) return sep + `<div class="r bi"><i>大红球 · ${t}</i><b style="color:${BO_GY}">载入中…</b></div>`;
+  const m = rec.byI && rec.byI.get(i);
+  if (!m) return sep + `<div class="bohd">大红球 · ${t}</div>`
+    + `<div class="r bi"><i>本分钟无大单</i><b style="color:${BO_GY}">—</b></div>`;
+  const net = m.b - m.s;
+  const nc = net > 0 ? BO_UP : net < 0 ? BO_DN : BO_GY;
+  const sign = net > 0 ? "+" : net < 0 ? "-" : "";
+  let h = sep + `<div class="bohd">大红球 · ${t}　共 ${m.bn + m.sn} 笔</div>`;
+  h += `<div class="r bi"><i style="color:${BO_UP}">主买</i><b style="color:${BO_UP}">${fmtBoAmt(m.b)} / ${m.bn} 笔 · 均 ${m.bn ? fmtBoAmt(m.b / m.bn) : "—"}</b></div>`;
+  h += `<div class="r bi"><i style="color:${BO_DN}">主卖</i><b style="color:${BO_DN}">${fmtBoAmt(m.s)} / ${m.sn} 笔 · 均 ${m.sn ? fmtBoAmt(m.s / m.sn) : "—"}</b></div>`;
+  h += `<div class="r bi"><i>净主买</i><b style="color:${nc}">${sign}${fmtBoAmt(Math.abs(net))}</b></div>`;
+  h += `<div class="sep"></div>`;
+  for (const it of (m.items || [])) {
+    const col = it.sd === 1 ? BO_UP : BO_DN;
+    h += `<div class="r bi"><i>${it.t} ${it.nt}</i><b style="color:${col}">${fmtBoAmt(it.a)}`
+      + (it.p ? ` @${it.p}` : "") + (it.v ? ` · ${it.v}` : "") + `</b></div>`;
+  }
+  if (m.more) h += `<div class="r bi"><i>另有 ${m.more} 笔</i><b style="color:${BO_GY}">…</b></div>`;
+  return h;
+}
+
+function tipHTML(best) {
+  const chg = best.p - DATA.pre_close;
+  const pct = DATA.pre_close ? chg / DATA.pre_close * 100 : 0;
+  const c = cls(chg);
+  return `<div class="tt">${best.t}　${DATA.date_text}</div>
+      <div class="r"><i>价格</i><b class="${c}">${fmtPx(best.p)}</b></div>
+      <div class="r"><i>涨跌</i><b class="${c}">${(chg > 0 ? "+" : "") + chg.toFixed(2)} (${fmtPct(pct)})</b></div>
+      <div class="r"><i>均价</i><b style="color:#ffb454">${fmtPx(best.avg)}</b></div>
+      <div class="r"><i>成交量</i><b>${fmtVol(best.v / 100)}</b></div>
+      <div class="r"><i>成交额</i><b>${fmtAmt(best.a)}</b></div>
+      ${ovlTipRows(best.i)}${ballTipRows(best.i, best.t)}`;
+}
+
+function placeTip(best) {
+  const box = $("box"), tip = $("tip");
+  const rect = box.getBoundingClientRect();
+  const scale = rect.width / W;
+  const px = xOf(best.i) * scale, py = yOf(best.p, S) * scale;
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let left = px + 16; if (left + tw > rect.width - 6) left = px - tw - 16;
+  let top = Math.min(Math.max(py - th / 2, 6), rect.height - th - 6);
+  tip.style.left = left + "px"; tip.style.top = top + "px";
+}
+
+function refreshTip() {
+  const tip = $("tip");
+  if (!tip || !LAST_TIP || tip.style.opacity == 0) return;
+  tip.innerHTML = tipHTML(LAST_TIP);
+  placeTip(LAST_TIP);
 }
 
 /* 把叠加股的价格换算成"主图坐标系里的等价价格"：
@@ -1100,27 +1345,15 @@ function bindCross() {
     crDot.setAttribute("cx", x); crDot.setAttribute("cy", y);
     crV.style.opacity = 1; crH.style.opacity = 1; crDot.style.opacity = 1;
 
-    const chg = best.p - DATA.pre_close;
-    const pct = DATA.pre_close ? chg / DATA.pre_close * 100 : 0;
-    const c = cls(chg);
-    tip.innerHTML = `<div class="tt">${best.t}　${DATA.date_text}</div>
-      <div class="r"><i>价格</i><b class="${c}">${fmtPx(best.p)}</b></div>
-      <div class="r"><i>涨跌</i><b class="${c}">${(chg > 0 ? "+" : "") + chg.toFixed(2)} (${fmtPct(pct)})</b></div>
-      <div class="r"><i>均价</i><b style="color:#ffb454">${fmtPx(best.avg)}</b></div>
-      <div class="r"><i>成交量</i><b>${fmtVol(best.v / 100)}</b></div>
-      <div class="r"><i>成交额</i><b>${fmtAmt(best.a)}</b></div>
-      ${ovlTipRows(best.i)}`;
+    LAST_TIP = best;
+    tip.innerHTML = tipHTML(best);
     tip.style.opacity = 1;
-
-    const px = x * scale, py = y * scale;
-    const tw = tip.offsetWidth, th = tip.offsetHeight;
-    let left = px + 16; if (left + tw > rect.width - 6) left = px - tw - 16;
-    let top = Math.min(Math.max(py - th / 2, 6), rect.height - th - 6);
-    tip.style.left = left + "px"; tip.style.top = top + "px";
+    placeTip(best);
   }
   function leave() {
     crV.style.opacity = 0; crH.style.opacity = 0; crDot.style.opacity = 0;
     tip.style.opacity = 0;
+    LAST_TIP = null;
   }
   box.addEventListener("mousemove", move);
   box.addEventListener("mouseleave", leave);
@@ -1236,6 +1469,7 @@ function applyData(j, opts) {
   if (changed) clearOverlay();
   CUR = { code: j.code, date: j.date };
   render(j);
+  if (BALL_ON) ensureBall(j.code, false);   // 换股/换日后开着的开关继续给新股票标注
   if ($("wl")) wMark();
   if (!opts.quiet) $("q").value = String(j.code).slice(0, 6);
   // 地址栏跟着走（不重载）：这样按 F5、复制链接都还是当前这只股票。
@@ -1321,6 +1555,17 @@ async function bootstrap() {
   bindScaleKey();
   $("scaleBtn").onclick = () => cycleScale();
   paintScaleBtn();
+  $("ballBtn").onclick = () => setBall(!BALL_ON);
+  paintBallBtn();
+  $("ballOpts").querySelectorAll("[data-side]").forEach(b => b.onclick = () => {
+    BALL_SIDE = +b.dataset.side;
+    drawBalls(BO.get(ballCode(DATA && DATA.code)));   // 与金额门槛并行，只重画不发请求
+  });
+  $("ballOpts").querySelectorAll("[data-min]").forEach(b => b.onclick = () => {
+    BALL_MIN = +b.dataset.min;
+    drawBalls(BO.get(ballCode(DATA && DATA.code)));
+  });
+  paintBallOpts(0, 0);
   if (EMBED) {
     applyData(EMBED);
     fsPut(EMBED.code, EMBED.date, EMBED);   // 首屏这只也进缓存，切走再切回来是瞬时的

@@ -20,6 +20,9 @@ shot*.png
 *.tmp
 *.bak
 
+# ---- 大红球全市场原始归档（只保留 README / .gitkeep，原始 JSON 不入 git） ----
+data/大单数据/**/*.json
+
 # ---- 会话原始记录（体积大，只保留转出的 md）----
 docs/sessions/raw/*.jsonl
 
