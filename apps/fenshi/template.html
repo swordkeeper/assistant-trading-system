@@ -152,9 +152,10 @@
   .chartbox:focus{outline:none}
   .chartbox:focus-visible{box-shadow:inset 0 0 0 1px rgba(76,154,255,.45)}
   .btn.on{color:#0b1017;background:var(--accent);border-color:var(--accent);font-weight:600}
-  /* 大红球筛选条：只在「显示」状态出现，方向组与金额组可并行生效 */
-  .ballopts{display:none;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 11px}
-  .ballopts.show{display:flex}
+  /* 大红球筛选条：恒定占位（display 常开），只切 visibility 不切 display ——
+     切换大红球时分时图页面绝不上下顶动。方向组与金额组可并行生效。 */
+  .ballopts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 11px;visibility:hidden}
+  .ballopts.show{visibility:visible}
   .ballopts .lb{font-size:11px;color:#7d8b9c;letter-spacing:.5px;margin:0 2px}
   .ballopts .vsep{width:1px;height:17px;background:rgba(255,255,255,.16);margin:0 5px}
   .ballopts .bo{height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--line);
@@ -163,7 +164,6 @@
   .ballopts .bo.on{color:#0b1017;background:var(--accent);border-color:var(--accent);font-weight:600}
   .ballopts .bo.buy.on{background:#ff4d4f;border-color:#ff4d4f;color:#fff}
   .ballopts .bo.sell.on{background:#23c26e;border-color:#23c26e;color:#062612}
-  .ballopts .cnt{margin-left:auto;font-size:11.5px;color:#8a97a6;font-variant-numeric:tabular-nums}
   /* 自动已开启但当前非交易时段：保留开启状态，用暖色表示"待机不取数" */
   .btn.on.wait{color:var(--avg);background:rgba(255,180,84,.10);border-color:rgba(255,180,84,.45)}
   .atz{font-size:10px;letter-spacing:0;opacity:.8;margin-left:1px}
@@ -184,6 +184,7 @@
     border-left:1px solid var(--line);padding-left:30px}
   .st{display:flex;flex-direction:column;gap:2px}
   .st b{font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--tx)}
+  .st b.up{color:var(--up)} .st b.down{color:var(--down)} .st b.flat{color:var(--flat)}
   .st span{font-size:10.5px;color:var(--tx3);letter-spacing:.5px}
 
   /* ---------- chart ---------- */
@@ -308,7 +309,6 @@
     <button class="bo" data-min="5000000">500万</button>
     <button class="bo" data-min="10000000">1000万</button>
     <button class="bo" data-min="20000000">2000万</button>
-    <span class="cnt" id="ballCnt"></span>
   </div>
 
   <div class="hero">
@@ -654,7 +654,7 @@ function bindScaleKey() {
        都直接用内存里那份，一个请求都不再发（省带宽、不卡顿）。
    圈：同一分钟 + 同方向合并成一个实心圆，圆心落在该分钟分时线上，
        主买红 / 主卖绿，面积 ∝ 金额（半径 6~30）。 */
-let BALL_ON = false;
+let BALL_ON = true;            // 默认就打开：进页面直接有大红球，不用再点一次
 let BALL_SIDE = 0;             // 0=全部 1=仅主买 2=仅主卖
 let BALL_MIN = 0;              // 金额门槛（元），0=全部；与方向筛选并行生效
 const BO = new Map();          // code -> { at, circles, count, live }
@@ -679,15 +679,13 @@ function paintBallBtn() {
   b.classList.toggle("on", BALL_ON);
   const hist = ballIsToday() ? "" : "　注：大红球只在当日分时线上显示，历史日期不加载、不显示。";
   b.title = BALL_ON
-    ? "大红球已显示：每分钟只画占优的一方，主买红 / 主卖绿，金额越大圈越大。点击隐藏" + hist
-    : "在分时曲线上标注大单：主买红圈、主卖绿圈，金额越大圈越大。点击显示" + hist;
+    ? "大红球已显示：每分钟只画占优的一方，主买红 / 主卖绿，金额越大圈越大。点击或按 ` 隐藏" + hist
+    : "在分时曲线上标注大单：主买红圈、主卖绿圈，金额越大圈越大。点击或按 ` 显示" + hist;
 }
 function paintBallOpts(shown, total) {
   const box = $("ballOpts"); if (!box) return;
   box.querySelectorAll("[data-side]").forEach(b => b.classList.toggle("on", +b.dataset.side === BALL_SIDE));
   box.querySelectorAll("[data-min]").forEach(b => b.classList.toggle("on", +b.dataset.min === BALL_MIN));
-  const c = $("ballCnt");
-  if (c) c.textContent = total ? "显示 " + shown + " / " + total + " 个圈" : "—";
 }
 function startBallTimer() {
   if (ballTimer) return;
@@ -747,9 +745,8 @@ async function ensureBall(code, force) {
     const shown = drawBalls(rec);
     refreshTip();                             // 数据回来了，鼠标没动也补出大单明细
     const b = $("ballBtn");
-    if (b) b.title = "大红球：" + rec.count + " 笔大单 / 当前显示 " + shown + " 个圈（共 "
-      + rec.circles.length + " 分钟有单）"
-      + (live ? "（盘中每 60 秒刷新）" : "（已收盘，内存缓存复用）") + "　点击隐藏";
+    if (b) b.title = "大红球：" + rec.count + " 笔大单 / 共 " + rec.circles.length + " 分钟有单"
+      + (live ? "（盘中每 60 秒刷新）" : "（已收盘，内存缓存复用）") + "　点击或按 ` 隐藏";
   } catch (e) {
     if (seq !== BALL_SEQ) return;
     toast("大红球取数失败：" + e.message);
@@ -823,15 +820,23 @@ function render(D) {
   const chg = D.close - D.pre_close;
   const pct = D.pre_close ? chg / D.pre_close * 100 : 0;
   const k = cls(chg);
-  $("hPx").textContent = fmtPx(D.close);
-  $("hPx").className = "v " + k;
-  $("hChg").innerHTML = `<span class="${k}">${chg > 0 ? "+" : ""}${chg.toFixed(2)}</span>
-                         <span class="${k}">${fmtPct(pct)}</span>`;
+  /* 大字 = 当前涨跌幅%（最重要）；现价与涨跌额放小字两行，行数不变、布局不增高 */
+  $("hPx").textContent = fmtPct(pct);
+  $("hPx").className = "v " + cls(pct);
+  $("hChg").innerHTML = `<span>现价 <b class="${k}">${fmtPx(D.close)}</b></span>
+                         <span class="${k}">${chg > 0 ? "+" : ""}${chg.toFixed(2)}</span>`;
 
-  $("sOpen").textContent = fmtPx(D.open);
-  $("sHigh").textContent = fmtPx(D.high);
-  $("sLow").textContent = fmtPx(D.low);
-  $("sAvg").textContent = fmtPx(D.avg);
+  /* 今开 / 最高 / 最低 / 均价：统一按「相对昨收的涨跌幅百分比」显示 */
+  const pctOf = (px) => D.pre_close ? (px - D.pre_close) / D.pre_close * 100 : 0;
+  const setPctSt = (id, px) => {
+    const el = $(id), v = pctOf(px);
+    el.textContent = fmtPct(v);
+    el.className = cls(v);
+  };
+  setPctSt("sOpen", D.open);
+  setPctSt("sHigh", D.high);
+  setPctSt("sLow", D.low);
+  setPctSt("sAvg", D.avg);
   $("sVol").textContent = fmtVol(D.volume / 100);
   $("sAmt").textContent = fmtAmt(D.amount);
   const amp = D.pre_close ? (D.high - D.low) / D.pre_close * 100 : 0;
@@ -1496,7 +1501,8 @@ function applyData(j, opts) {
     const p2 = new URLSearchParams(location.search);
     p2.set("code", String(j.code).slice(0, 6));
     if (j.date) p2.set("date", j.date);
-    history.replaceState(null, "", "?" + p2.toString());
+    // 保留通达信注入的 # 段（##xxxxxx## 那只票），否则轮询联动会拿不到代码
+    history.replaceState(null, "", "?" + p2.toString() + location.hash);
   } catch (e) { /* ignore */ }
   if (j.days) setDays(j.days, j.date);
   LAST_AT = Date.now();
@@ -1574,7 +1580,7 @@ async function bootstrap() {
   $("scaleBtn").onclick = () => cycleScale();
   paintScaleBtn();
   $("ballBtn").onclick = () => setBall(!BALL_ON);
-  paintBallBtn();
+  setBall(BALL_ON);                 // 默认开启：按钮文案、筛选条、30 秒刷新定时器一次性就位
   $("ballOpts").querySelectorAll("[data-side]").forEach(b => b.onclick = () => {
     BALL_SIDE = +b.dataset.side;
     drawBalls(BO.get(ballCode(DATA && DATA.code)));   // 与金额门槛并行，只重画不发请求
@@ -1585,8 +1591,16 @@ async function bootstrap() {
   });
   paintBallOpts(0, 0);
   if (EMBED) {
-    applyData(EMBED);
-    fsPut(EMBED.code, EMBED.date, EMBED);   // 首屏这只也进缓存，切走再切回来是瞬时的
+    // 通达信内嵌：地址栏 # 里注入的当前股票优先，直接加载它，不先闪服务端默认票
+    const tc = tdxCode();
+    if (tc && tc !== String(EMBED.code).slice(0, 6)) {
+      await load(tc, "");
+    } else {
+      applyData(EMBED);
+      fsPut(EMBED.code, EMBED.date, EMBED);   // 首屏这只也进缓存，切走再切回来是瞬时的
+    }
+    startTdxWatch();
+    startStream();
     return;
   }
   // 服务端模式
@@ -1594,7 +1608,9 @@ async function bootstrap() {
     const st = await fetchJSON("/api/status");
     $("hTag").title = "客户端：" + (st.client || "未找到") + "　通道：" + st.backend;
   } catch (e) { /* ignore */ }
-  await load(CUR.code, "");
+  await load(tdxCode() || CUR.code, "");
+  startTdxWatch();
+  startStream();
 }
 
 /* 只有确实由 8773 服务端渲染时才用整页重载；
@@ -1615,6 +1631,96 @@ function navTo(code, day) {
 async function goLoad(code, day) {
   const ok = await load(code, day);
   if (!ok && SRV && LAST_ERR && LAST_ERR.conn) navTo(code, day);
+}
+
+/* ---------- 通达信内嵌通信（只学它“注入当前股票”这一件事）----------
+   通达信按配置把当前股票写进地址栏：##xxxxxx####STOCKNAME## 会被替换成
+   形如 “##600000##浦发银行” 接在 URL 末尾。网页只要从 location.href 的 #
+   之后解析出 6 位代码即可；再用定时器轮询地址栏实现“切换股票自动联动”。
+   纯单向：不调用通达信任何接口，其它一概不碰。 */
+function tdxCode() {
+  let href = location.href;
+  try { href = decodeURI(href); } catch (e) { /* ignore */ }
+  try { href = href.replace(/%23/gi, "#"); } catch (e) { /* ignore */ }   // 通达信可能把 # 编码成 %23
+  const i = href.indexOf("#");
+  if (i < 0) return "";            // 没有 # 段 = 不是通达信模式，绝不猜，避免影响 ?code= 普通入口
+  const m = href.slice(i + 1).match(/(\d{6})/);
+  return m ? m[1] : "";            // 占位符没被替换（xxxxxx）时返回空，不覆盖当前票
+}
+let TDX_T = null, TDX_LAST = "";
+function tdxDbg(c) {
+  let el = document.getElementById("tdxdbg");
+  if (!el) {
+    if (!c) return;
+    el = document.createElement("div");
+    el.id = "tdxdbg";
+    el.style.cssText = "position:fixed;right:6px;bottom:6px;z-index:99999;font:11px/1.5 monospace;"
+      + "color:#9a9a9a;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:3px;pointer-events:none";
+    (document.body || document.documentElement).appendChild(el);
+  }
+  el.textContent = "通达信注入：" + (c || "未收到") + "（切股后这里应变化）";
+}
+function tdxApply() {
+  const c = tdxCode();
+  tdxDbg(c);
+  if (!c || c === TDX_LAST) return;
+  TDX_LAST = c;
+  const cur = (typeof DATA !== "undefined" && DATA && DATA.code ? String(DATA.code) : "").slice(0, 6);
+  if (c !== cur) goLoad(c, "");
+}
+function startTdxWatch() {
+  if (TDX_T) return;
+  // 只有地址里真的带 # 段（通达信注入痕迹）才启用联动，普通浏览器打开零影响
+  if (location.href.indexOf("#") < 0 && location.href.indexOf("%23") < 0) return;
+  TDX_LAST = tdxCode();
+  tdxDbg(TDX_LAST);
+  // 双重通道：hash 变化立即响应（通达信切股常是只改 hash 不重载文档），
+  // 再叠一个 600ms 轮询兜底（万一内嵌内核不派发 hashchange）。
+  window.addEventListener("hashchange", tdxApply);
+  window.addEventListener("popstate", tdxApply);
+  TDX_T = setInterval(tdxApply, 600);
+}
+
+/* ---------- 服务器推送：通达信切股 → 服务端 → 本页只换数据，布局不动 ----------
+   页面连 /api/stream；服务端收到通达信信号后推 {type:"switch", code}。
+   同一时刻只允许一个页面接管：新页面连上时，旧页面会收到 superseded 并停用。 */
+let STREAM_ES = null;
+function showSuperseded() {
+  if (document.getElementById("superseded")) return;
+  const d = document.createElement("div");
+  d.id = "superseded";
+  d.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;z-index:99998;"
+    + "background:rgba(0,0,0,.86);color:#ddd;display:flex;flex-direction:column;"
+    + "align-items:center;justify-content:center;gap:10px;text-align:center;"
+    + "font:14px/1.7 'Microsoft YaHei',-apple-system,sans-serif";
+  d.innerHTML = '<div style="font-size:18px;color:#ff4d4f">已在另一个窗口打开</div>'
+    + '<div style="font-size:12px;color:#777">本页已暂停更新；关掉它或刷新本页可重新接管</div>';
+  (document.body || document.documentElement).appendChild(d);
+}
+function startStream() {
+  if (!window.EventSource || STREAM_ES) return;
+  let tab = "";
+  try { tab = sessionStorage.getItem("dm_tab") || ""; } catch (e) { /* ignore */ }
+  if (!tab) {
+    tab = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    try { sessionStorage.setItem("dm_tab", tab); } catch (e) { /* ignore */ }
+  }
+  try {
+    STREAM_ES = new EventSource(API_BASE + "/api/stream?tab=" + encodeURIComponent(tab));
+  } catch (e) { return; }
+  STREAM_ES.onmessage = (ev) => {
+    let m = null;
+    try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (!m) return;
+    if (m.type === "switch" && m.code) {
+      const cur = (typeof DATA !== "undefined" && DATA && DATA.code ? String(DATA.code) : "").slice(0, 6);
+      if (String(m.code) !== cur) goLoad(String(m.code), "");
+    } else if (m.type === "superseded") {
+      try { STREAM_ES.close(); } catch (e) { /* ignore */ }
+      STREAM_ES = null;
+      showSuperseded();
+    }
+  };
 }
 
 /* ---------- 交互：代码 / 名称 切换 ---------- */
@@ -1828,10 +1934,67 @@ function wFlat() {
   WATCH = STORE.root.concat(...STORE.folders.map(f => f.items));
   return WATCH;
 }
+/* ---------- 落盘：一个板块一个 txt，放服务端 apps/fenshi/data/blocks/ ----------
+   localStorage 仍是首屏与离线兜底；每次 wSave 额外把整份 STORE POST 给服务端原子重建。
+   改动集中在 wSave 一处 → 加股 / 删股 / 移动 / 新建 / 改名 / 删板块 / 展开态全都自动同步。
+   串行队列保证「最后一次一定是最新状态」，快速连点也不会前后脚覆盖。 */
+let _diskChain = Promise.resolve();
+function wDiskSnapshot() {
+  return {
+    root: STORE.root.map(w => ({ code: w.code, name: w.name || "" })),
+    folders: STORE.folders.map(f => ({
+      id: f.id, name: f.name, open: f.open !== false,
+      items: f.items.map(w => ({ code: w.code, name: w.name || "" }))
+    }))
+  };
+}
+function wDiskPush() {
+  const snap = JSON.stringify(wDiskSnapshot());
+  _diskChain = _diskChain.then(async () => {
+    try {
+      const url = API_BASE + "/api/blocks";
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 8000);
+      try {
+        await fetch(url, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: snap, cache: "no-store", signal: ctrl.signal
+        });
+      } finally { clearTimeout(tid); }
+    } catch (e) { /* 服务没起 / 离线：localStorage 仍是兜底，下次改动会再试 */ }
+  });
+}
+/* 启动加载：磁盘已初始化 → 以磁盘为准（关服务/换机器都带得走）；
+   磁盘还没有 → 把 localStorage 里的旧自选推上去完成迁移，绝不清空用户已有数据。 */
+async function wDiskLoad() {
+  let j;
+  try { j = await fetchJSON("/api/blocks", 8000); } catch (e) { return; }
+  if (!j || j.ok === false) return;
+  if (j.init) {
+    const norm = a => (Array.isArray(a) ? a : []).filter(x => x && /^\d{6}$/.test(String(x.code)))
+      .map(x => ({ code: String(x.code), name: x.name || "" }));
+    STORE = {
+      v: 2,
+      root: norm(j.root),
+      folders: (Array.isArray(j.folders) ? j.folders : []).filter(f => f && f.id).map(f => ({
+        id: String(f.id), name: String(f.name || "文件夹"),
+        open: f.open !== false, items: norm(f.items)
+      }))
+    };
+    try { localStorage.setItem(W_KEY, JSON.stringify(STORE)); } catch (e) {}
+    wFlat();
+    if ($("wl")) wRender();
+  } else if (STORE.root.length || STORE.folders.length) {
+    wDiskPush();   // 首次：本地有旧数据，迁移落盘
+  } else {
+    wDiskPush();   // 全新：也落一份空的「自选股.txt」，保证自选股板块永远存在
+  }
+}
 function wSave() {
   STORE.v = 2;
   try { localStorage.setItem(W_KEY, JSON.stringify(STORE)); } catch (e) {}
   wFlat();
+  wDiskPush();
 }
 function wLoad() {
   const okCode = x => x && /^\d{6}$/.test(String(x.code));
@@ -2181,6 +2344,7 @@ if ($("wl")) {
 }
 bootstrap();
 if ($("wl")) wRender();
+wDiskLoad();   // 磁盘里有板块快照就以它为准覆盖首屏（async，加载完自己 wRender）
 
 /* 整页重载（切股票/切日期/手动刷新）后恢复自动状态，避免"亮一下就灭"。
    URL 带 ?auto=1 / auto=0 可直接指定；否则读上次记忆。
@@ -2260,13 +2424,31 @@ document.addEventListener("keydown", (e) => {
   if (e.key === ";" || e.key === "；" || e.code === "Semicolon") {
     e.preventDefault(); e.stopPropagation(); cycleScale(); return;
   }
-  if (isEditable(document.activeElement)) return;   // 已在输入框里，正常输入即可
+  /* ` 切大红球：和 ; 一样全页面生效，含搜索框有焦点时；中文输入法组字期间放行 */
+  if ((e.key === "`" || e.code === "Backquote") && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault(); e.stopPropagation(); setBall(!BALL_ON);
+    toast(BALL_ON ? "大红球：已显示（快捷键 `）" : "大红球：已隐藏（快捷键 `）");
+    return;
+  }
+  if (isEditable(document.activeElement)) {
+    // 股票代码框只收数字 / 字母（含中文输入法组字）；标点、加减等单字符一律吞掉。
+    // 功能键（Enter / 方向 / Backspace / Tab / Esc）与组合键照常走，不误伤删改与联想。
+    if (document.activeElement === $("q") && e.key && e.key.length === 1
+        && !/[0-9a-zA-Z]/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey
+        && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault(); e.stopPropagation();
+    }
+    return;   // 已在输入框里，其余正常输入即可
+  }
   if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
   const ch = e.key;
   if (ch && ch.length === 1 && /[0-9a-zA-Z]/.test(ch)) {
     e.preventDefault(); e.stopPropagation(); quickInput(ch);
   } else if (ch === "Process" || e.keyCode === 229) {
     focusQ();                                       // 中文输入法启动，把焦点交给搜索框
+  } else if (ch && ch.length === 1) {
+    // 焦点不在任何输入框时的标点：本就不会落到搜索框，这里明确吞掉避免触发页面其它默认行为
+    e.preventDefault(); e.stopPropagation();
   }
 }, true);
 

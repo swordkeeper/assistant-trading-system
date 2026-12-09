@@ -7,9 +7,11 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import datetime as _dt
 import json
 import os
+import queue
 import re
 import sys
 import threading
@@ -22,6 +24,61 @@ from urllib.parse import parse_qs, urlparse
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 
+# 请求监控：只在内存里留最近的请求（不写文件），供 /api/_monitor 拉取，
+# 用来实证通达信切股时到底有没有请求、请求里带的是哪只股票。
+_REQ_LOCK = threading.Lock()
+_REQ_BUF = collections.deque(maxlen=800)
+_REQ_SEQ = [0]
+
+
+def trace_request(handler):
+    try:
+        p = handler.path
+        if p.startswith("/api/_monitor"):
+            return                      # 监控器自己的轮询不记录，免得刷屏
+        with _REQ_LOCK:
+            _REQ_SEQ[0] += 1
+            _REQ_BUF.append({
+                "seq": _REQ_SEQ[0],
+                "ts": _dt.datetime.now().strftime("%H:%M:%S.%f")[:-3],
+                "path": p,
+                "ua": handler.headers.get("User-Agent", "")[:110],
+                "ref": handler.headers.get("Referer", "")[:150],
+            })
+    except Exception:
+        pass
+
+
+def req_since(n):
+    with _REQ_LOCK:
+        return [x for x in _REQ_BUF if x["seq"] > n], _REQ_SEQ[0]
+
+
+# ---------- 服务器驱动页面：通达信只发信号，页面统一由服务端推送 ----------
+# 浏览器主页面连 /api/stream 注册；通达信请求 /tdx 时把股票代码回传，服务端推给主页面。
+_CLIENTS = {}                 # cid -> queue.Queue，每个打开的页面一条 SSE 通道
+_CLIENTS_LOCK = threading.Lock()
+_CLIENT_SEQ = [0]
+_LAST_PUSH = {"code": "", "at": 0.0}
+_LAST_OPEN = {"code": "", "at": 0.0}
+
+
+def push_clients(obj):
+    """把消息推给所有在线页面，返回在线数量。"""
+    msg = json.dumps(obj, ensure_ascii=False)
+    with _CLIENTS_LOCK:
+        if not _CLIENTS:
+            return 0
+        dead = []
+        for cid, q in _CLIENTS.items():
+            try:
+                q.put_nowait(msg)
+            except Exception:
+                dead.append(cid)
+        for cid in dead:
+            _CLIENTS.pop(cid, None)
+        return len(_CLIENTS)
+
 from tdxquant_source import TdxError, TdxSource  # noqa: E402
 from em_source import EmSource  # noqa: E402
 from tx_source import TxSource  # noqa: E402
@@ -30,6 +87,53 @@ SRC = TdxSource()
 EM = EmSource()
 TX = TxSource()
 TPL = (BASE / "template.html").read_text(encoding="utf-8")
+
+# 通达信「品种相关链接」要的是 file:/// 开头的实体文件，不是 http 网址。
+# 这里把模板原样落一份到磁盘（不注入数据，页面自己回连 8773 取数），
+# 每次启动自动同步，模板改了这个文件也不会过期。
+EMBED_HTML = BASE / "embed.html"
+try:
+    if not EMBED_HTML.exists() or EMBED_HTML.read_text(encoding="utf-8") != TPL:
+        EMBED_HTML.write_text(TPL, encoding="utf-8")
+except Exception:
+    pass
+
+# 通达信内嵌窗口打开的极简页：不画图，只把地址里的 6 位代码回传给服务端，
+# 由服务端决定是推给已打开的页面，还是自动开一个新页面。
+TDX_MIN_PAGE = """<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>大红球 · 已同步</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#c8c8c8;
+  font:14px/1.6 "Microsoft YaHei",-apple-system,sans-serif;overflow:hidden}
+#w{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+#c{font-size:22px;color:#ff4d4f;letter-spacing:2px;font-weight:600}
+#s{font-size:12px;color:#5a5a5a}
+</style></head>
+<body><div id="w"><div id="c">等待切股…</div><div id="s">图表在浏览器窗口中显示</div></div>
+<script>
+(function(){
+  var last="";
+  function pick(){
+    var h=location.href;
+    try{h=decodeURIComponent(h);}catch(e){}
+    var i=h.indexOf("#");
+    if(i<0)return "";
+    var m=h.slice(i+1).match(/(\\d{6})/);
+    return m?m[1]:"";
+  }
+  function go(){
+    var c=pick();
+    if(!c||c===last)return;
+    last=c;
+    document.getElementById("c").textContent="已同步 "+c;
+    try{fetch("/api/switch?code="+c,{cache:"no-store"});}catch(e){}
+  }
+  window.addEventListener("hashchange",go);
+  go();
+  setInterval(go,800);
+})();
+</script></body></html>"""
 _DAYS_CACHE: dict[str, tuple[float, list[str]]] = {}
 _WATCH: dict[str, float] = {}
 _LOCK = threading.RLock()
@@ -464,6 +568,134 @@ def render_page(code: str, day: str, pick: str, fresh: bool = False) -> bytes:
     return html.encode("utf-8")
 
 
+# ---------------------------------------------------------------------------
+# 自选股 / 自定义板块落盘：一个板块一个 txt，外加一个 _index.json 记 id/名称/顺序/展开态。
+# 位置固定在 apps/fenshi/data/blocks/，关页面关服务都在，下次启动整份读回。
+#   _index.json  = {"v":1, "folders":[{"id","name","file","open"}...]}
+#   自选股.txt    = 每行 "代码|名称"（最外层，永远存在）
+#   <板块名>.txt  = 每行 "代码|名称"（按文件里的顺序显示）
+# 全部写入走「全量快照」：前端每次改动发整份 STORE，这里原子重建，天然同步增删移动改名。
+# ---------------------------------------------------------------------------
+BLOCKS_DIR = BASE / "data" / "blocks"
+_ROOT_FILE = "自选股"          # 不含扩展名：写入 / 读取时统一 + ".txt"
+_INDEX_FILE = "_index.json"
+_BLOCKS_LOCK = threading.Lock()
+_ILLEGAL = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def _block_fname(name, used):
+    """板块名 → 安全且唯一的文件名（不含扩展名）。"""
+    base = _ILLEGAL.sub("_", (name or "").strip()).strip(" .") or "未命名"
+    base = base[:60]
+    fn, n = base, 2
+    while fn in used:
+        fn = "%s(%d)" % (base, n)
+        n += 1
+    used.add(fn)
+    return fn
+
+
+def blocks_read():
+    """读回整份板块。返回前端 STORE 同形：{root, folders} + init（磁盘是否已初始化过）。
+
+    init=false 表示磁盘上还没有板块目录：此时 localStorage 里的旧自选应迁移上来，
+    而不是被空磁盘覆盖掉。
+    """
+    with _BLOCKS_LOCK:
+        init = (BLOCKS_DIR / _INDEX_FILE).exists() or (BLOCKS_DIR / (_ROOT_FILE + ".txt")).exists()
+        try:
+            idx = json.loads((BLOCKS_DIR / _INDEX_FILE).read_text(encoding="utf-8"))
+        except Exception:
+            idx = {"v": 1, "folders": []}
+
+        def _load(fn):
+            out = []
+            try:
+                for line in (BLOCKS_DIR / (fn + ".txt")).read_text(encoding="utf-8").splitlines():
+                    if "|" not in line:
+                        continue
+                    code, name = line.split("|", 1)
+                    code = re.sub(r"\D", "", code)[:6]
+                    if len(code) == 6:
+                        out.append({"code": code, "name": name.strip()})
+            except Exception:
+                pass
+            return out
+
+        folders = []
+        for f in (idx.get("folders") or []):
+            if not isinstance(f, dict):
+                continue
+            fn = str(f.get("file") or "").strip() or _block_fname(
+                f.get("name"), set())
+            folders.append({
+                "id": str(f.get("id") or ""),
+                "name": str(f.get("name") or fn),
+                "open": f.get("open", True) is not False,
+                "items": _load(fn),
+            })
+        return {"v": 2, "init": init, "root": _load(_ROOT_FILE), "folders": folders}
+
+
+def blocks_write(store):
+    """全量原子重建板块目录。store = {root:[{code,name}], folders:[{id,name,open,items}]}。"""
+    def _norm(items):
+        out = []
+        for w in (items or []):
+            if not isinstance(w, dict):
+                continue
+            code = re.sub(r"\D", "", str(w.get("code", "")))[:6]
+            if len(code) != 6:
+                continue
+            out.append({"code": code, "name": str(w.get("name") or "").strip()})
+        return out
+
+    root = _norm(store.get("root"))
+    src_folders = store.get("folders") or []
+    used = set()
+    plan = []          # [(文件名, 行列表)]
+    idx_folders = []
+    for i, f in enumerate(src_folders):
+        if not isinstance(f, dict):
+            continue
+        nm = str(f.get("name") or "未命名").strip()[:60]
+        fn = _block_fname(nm, used)
+        items = _norm(f.get("items"))
+        plan.append((fn, ["%s|%s" % (w["code"], w["name"]) for w in items]))
+        idx_folders.append({
+            "id": str(f.get("id") or ("f%d" % i)),
+            "name": nm,
+            "file": fn,
+            "open": f.get("open", True) is not False,
+        })
+
+    plan.append((_ROOT_FILE, ["%s|%s" % (w["code"], w["name"]) for w in root]))
+
+    with _BLOCKS_LOCK:
+        BLOCKS_DIR.mkdir(parents=True, exist_ok=True)
+        # 先写 .tmp 再逐个 os.replace，避免中途失败留下半份文件
+        staged = []
+        for fn, lines in plan:
+            tmp = BLOCKS_DIR / (fn + ".txt.tmp")
+            tmp.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+            staged.append((tmp, BLOCKS_DIR / (fn + ".txt")))
+        idx_tmp = BLOCKS_DIR / (_INDEX_FILE + ".tmp")
+        idx_tmp.write_text(json.dumps(
+            {"v": 1, "folders": idx_folders}, ensure_ascii=False, indent=2), encoding="utf-8")
+        staged.append((idx_tmp, BLOCKS_DIR / _INDEX_FILE))
+        for tmp, dst in staged:
+            os.replace(tmp, dst)
+        # 删除已不在方案里的旧板块文件（删板块 / 改名后的残留）
+        keep = {dst.name for _, dst in staged}
+        for p in BLOCKS_DIR.glob("*.txt"):
+            if p.name not in keep:
+                try:
+                    p.unlink()
+                except Exception:
+                    pass
+    return {"ok": True, "root": len(root), "folders": len(idx_folders)}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "TdxFenshi/1.0"
 
@@ -477,7 +709,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         # 允许用 file:// 直接双击打开的成品 HTML 回连本机服务（否则跨域被拦成 Failed to fetch）
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "*")
         self.end_headers()
         try:
@@ -491,15 +723,106 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "*")
         self.send_header("Access-Control-Max-Age", "86400")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def do_POST(self):
+        trace_request(self)
+        u = urlparse(self.path)
+        if u.path != "/api/blocks":
+            return self._send(b"not found", 404, "text/plain; charset=utf-8")
+        try:
+            n = int(self.headers.get("Content-Length") or "0")
+            if n <= 0 or n > 2 * 1024 * 1024:
+                return self._json({"ok": False, "error": "请求体为空或过大"}, 400)
+            store = json.loads(self.rfile.read(n).decode("utf-8"))
+            if not isinstance(store, dict):
+                return self._json({"ok": False, "error": "需要 STORE 对象"}, 400)
+            return self._json(blocks_write(store))
+        except Exception as e:  # noqa: BLE001
+            return self._json({"ok": False, "error": "保存失败：%r" % (e,)}, 500)
+
     def do_GET(self):
+        trace_request(self)
         u = urlparse(self.path)
         qs = parse_qs(u.query)
+
+        if u.path == "/api/_monitor":          # 只读的请求快照，给监控器用
+            try:
+                since = int((qs.get("since") or ["0"])[0] or 0)
+            except ValueError:
+                since = 0
+            items, seq = req_since(since)
+            return self._json({"seq": seq, "items": items})
+
+        if u.path == "/api/stream":
+            # SSE：页面靠这条长连接接收「切到某只股票」的推送，只换数据不重载。
+            cid = None
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.close_connection = True
+                q = queue.Queue(maxsize=200)
+                tab = (qs.get("tab") or [""])[0] or ("anon%d" % id(q))
+                with _CLIENTS_LOCK:
+                    others = [t for t in _CLIENTS if t != tab]
+                    _CLIENTS[tab] = q
+                cid = tab
+                # 新标签接管：让其它已开的页面停用（保证同时只有一个活页面）
+                for t in others:
+                    try:
+                        _CLIENTS[t].put_nowait(json.dumps({"type": "superseded"}, ensure_ascii=False))
+                    except Exception:
+                        pass
+                self.wfile.write(b"retry: 1500\n\n")
+                self.wfile.write(("data: " + json.dumps(
+                    {"type": "hello", "clients": len(_CLIENTS)}, ensure_ascii=False) + "\n\n").encode("utf-8"))
+                self.wfile.flush()
+                while True:
+                    try:
+                        msg = q.get(timeout=15)
+                        self.wfile.write(("data: " + msg + "\n\n").encode("utf-8"))
+                    except queue.Empty:
+                        self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+            except Exception:
+                pass
+            finally:
+                if cid is not None:
+                    with _CLIENTS_LOCK:
+                        if _CLIENTS.get(cid) is q:
+                            _CLIENTS.pop(cid, None)
+            return
+
+        if u.path == "/api/switch":
+            # 通达信切股的信号入口：有页面就推送，没页面就自动开一个
+            code = re.sub(r"\D", "", (qs.get("code") or [""])[0])[:6]
+            if len(code) != 6:
+                return self._json({"ok": False, "error": "需要 6 位代码"}, 400)
+            now = time.time()
+            if code == _LAST_PUSH["code"] and now - _LAST_PUSH["at"] < 0.8:
+                return self._json({"ok": True, "dup": True, "code": code})
+            _LAST_PUSH["code"], _LAST_PUSH["at"] = code, now
+            n = push_clients({"type": "switch", "code": code})
+            opened = False
+            if n == 0 and not (code == _LAST_OPEN["code"] and now - _LAST_OPEN["at"] < 5.0):
+                _LAST_OPEN["code"], _LAST_OPEN["at"] = code, now
+                try:
+                    webbrowser.open("http://127.0.0.1:%d/?code=%s" % (self.server.server_port, code))
+                    opened = True
+                except Exception:
+                    pass
+            return self._json({"ok": True, "code": code, "clients": n, "opened": opened})
+
+        if u.path in ("/tdx", "/tdx.html"):
+            # 通达信内嵌窗口打开的就是这张极简页：不显示图表，只负责把地址里的代码回传
+            return self._send(TDX_MIN_PAGE.encode("utf-8"), 200, "text/html; charset=utf-8")
 
         if u.path in ("/", "/index.html"):
             code = (qs.get("code") or [""])[0].strip()
@@ -598,6 +921,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"items": search_stock(kw)})
             except Exception as e:  # noqa: BLE001
                 return self._json({"items": [], "error": "搜索失败：%r" % (e,)}, 200)
+
+        if u.path == "/api/blocks":
+            # 自选股 / 自定义板块的落盘快照（每板块一个 txt + _index.json）
+            try:
+                return self._json(blocks_read())
+            except Exception as e:  # noqa: BLE001
+                return self._json({"ok": False, "error": "读取失败：%r" % (e,),
+                                   "v": 2, "root": [], "folders": []}, 200)
 
         if u.path == "/api/days":
             code = (qs.get("code") or ["000001"])[0]

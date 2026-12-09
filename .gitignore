@@ -7,6 +7,8 @@ venv/
 
 # ---- 运行时产物 ----
 apps/fenshi/cache/
+# 自选股 / 自定义板块落盘数据：用户个人数据，磁盘保留但不入 git
+apps/fenshi/data/blocks/
 logs/*.log
 logs/*.txt
 logs/*.png
@@ -31,6 +33,9 @@ backups/
 *.tar.gz
 *.zip
 !archive/*.zip
+
+# ---- WorkBuddy 自动化内部状态（运行时产生）----
+.workbuddy/memory/automations/
 
 # ---- 系统 ----
 Thumbs.db
